@@ -114,7 +114,7 @@
               <view class="store-person-name">{{ coach.name }}</view>
               <view class="store-coach-account"
                 ><text>账号：{{ coach.loginAccount }}</text
-                ><text>密码：{{ passwordLabel(coach) }}</text></view
+                ><text>登录密码：{{ passwordLabel(coach) }}</text></view
               >
             </view>
             <view class="store-coach-actions">
@@ -772,7 +772,7 @@
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
   }
   function passwordLabel(coach) {
-    return coach.credentialSet ? "******" : "待设置";
+    return coach.credentialSet ? "已设置" : "待设置";
   }
   function storeUserAccountId(member) {
     return (

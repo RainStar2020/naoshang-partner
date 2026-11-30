@@ -40,13 +40,20 @@ test('partner points adapter preserves negative balances and deduction details',
 })
 
 test('points exchange sends identity context and returns the redemption number', async () => {
+  const calls = []
   const api = await loadPartnerWallet(async (path, options) => {
+    calls.push({ path, options })
+    if (path === '/wallet/withdrawal-quotes') {
+      assert.deepEqual(JSON.parse(JSON.stringify(options.data)), { points: 100, amount: 100, contextId: 'costore:p1:cs_1' })
+      return { id: 'qt_legacy', points: 100, availablePoints: 500, expiresAt: Date.now() + 60000 }
+    }
     assert.equal(path, '/wallet/withdrawals')
-    assert.deepEqual(JSON.parse(JSON.stringify(options.data)), { points: 100, amount: 100, idempotencyKey: 'idem-1', contextId: 'costore:p1:cs_1', identity: 'costore' })
+    assert.deepEqual(JSON.parse(JSON.stringify(options.data)), { quoteId: 'qt_legacy', idempotencyKey: 'idem-1', contextId: 'costore:p1:cs_1' })
     return { status: 'PENDING_REVIEW', redemptionId: 'rdp_1', redemptionNo: 'rdp_1', identity: 'costore', identityLabel: '合店老板' }
   })
   const result = await api.exchangePartnerPoints(100, 'idem-1', 'costore:p1:cs_1')
   assert.equal(result.redemptionNo, 'rdp_1')
+  assert.equal(calls[0].path, '/wallet/withdrawal-quotes')
   assert.equal(api.redemptionNoOf({ id: 'rdp_old' }), 'rdp_old')
   assert.equal(api.withdrawalIdentityOf({ contextId: 'agency:p1:ra_1' }).identityLabel, '俱乐部')
 })
@@ -91,4 +98,61 @@ test('unknown exchange result retains original request across retries and preven
  assert.equal(calls,1)
  await api.exchangePartnerPoints(100,'original','costore:p1:s1')
  assert.equal(api.getPendingPartnerExchange('costore:p1:s1'),null)
+})
+
+test('payee registration only keeps payeeToken and never stores a full card number', async () => {
+  const calls = []
+  const api = await loadPartnerWallet(async (path, options) => {
+    calls.push({ path, options })
+    return { payeeToken: 'pay_abc', bankNumber: '6222000000001234567', maskedBankNumber: '****4567', name: '测试' }
+  })
+  const result = await api.registerPartnerPayee({
+    accountType: 'PERSONAL',
+    name: '测试',
+    bankName: '测试银行',
+    bankNumber: '6222 0000 0000 1234 567',
+  }, 'partner:p1')
+  assert.equal(calls[0].path, '/wallet/payees')
+  assert.equal(calls[0].options.data.accountType, 'PERSONAL')
+  assert.equal(calls[0].options.data.bankNumber, '6222000000001234567')
+  assert.equal(result.payeeToken, 'pay_abc')
+  assert.equal(result.bankNumber, undefined)
+  assert.deepEqual(Object.keys(result), ['payeeToken'])
+  assert.equal(api.maskBankNumber('6222000000001234567'), '**** **** **** 4567')
+  await assert.rejects(api.registerPartnerPayee({ accountType: 'PERSONAL', name: '测试', bankName: '测试银行', bankNumber: '1234' }), /银行卡/)
+})
+
+test('points exchange requests a quote then withdraws with only quoteId', async () => {
+  const calls = []
+  const api = await loadPartnerWallet(async (path, options) => {
+    calls.push({ path, options })
+    if (path === '/wallet/withdrawal-quotes') {
+      assert.equal(options.data.points, 100)
+      assert.equal(options.data.amount, 100)
+      assert.equal(options.data.contextId, 'costore:p1:cs_1')
+      assert.equal(options.data.payeeToken, 'pay_abc')
+      return { id: 'qt_1', points: 100, availablePoints: 1880, expiresAt: '2026-11-30T12:00:00.000Z' }
+    }
+    if (path === '/wallet/withdrawals') {
+      assert.deepEqual(JSON.parse(JSON.stringify(options.data)), { quoteId: 'qt_1', idempotencyKey: 'idem-1', contextId: 'costore:p1:cs_1' })
+      return { status: 'PENDING_REVIEW', redemptionId: 'rdp_1', redemptionNo: 'rdp_1', identity: 'costore', identityLabel: '合店老板' }
+    }
+    throw new Error(path)
+  })
+  const result = await api.exchangePartnerPoints(100, 'idem-1', 'costore:p1:cs_1', undefined, { payeeToken: 'pay_abc' })
+  assert.equal(result.redemptionNo, 'rdp_1')
+  assert.equal(calls.map(item => item.path).join(','), '/wallet/withdrawal-quotes,/wallet/withdrawals')
+})
+
+test('withdrawal options surface totalPoints from the response and do not invent global or founder awards', async () => {
+  const api = await loadPartnerWallet(async () => ({
+    totalPoints: 1880,
+    availablePoints: 1880,
+    categories: [{ key: 'direct', label: '直推奖', points: 1880 }],
+    pointRecords: [],
+    allowedActions: ['exchange'],
+  }))
+  const result = await api.getPartnerPointsOptions('partner:p1')
+  assert.equal(result.totalPoints, 1880)
+  assert.equal(result.categories.some(item => /全球奖|创始奖/.test(item.label)), false)
 })

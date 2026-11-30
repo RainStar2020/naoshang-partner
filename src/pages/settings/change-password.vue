@@ -90,7 +90,7 @@
           title: "修改成功",
           content: "请使用新密码重新登录。",
           showCancel: false,
-          success: logout,
+          success: () => logout({ revoke: false }),
         });
     } catch (reason) {
       if (active) error.value = reason.message || "修改失败";

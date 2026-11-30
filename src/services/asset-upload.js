@@ -54,7 +54,7 @@ export async function uploadAsset(file, {purpose, fileName} = {}) {
         const data = parseBody(result.data)
         if (result.statusCode === 401) {
           logout({revoke: false})
-          reject(uploadError(data, 401, '登录已过期'))
+          reject(uploadError(data, 401, '登录已过期，请重新登录'))
           return
         }
         const assetId = data.assetId || data.fileId

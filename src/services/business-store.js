@@ -108,6 +108,22 @@ function normalizeCostoreOwner(owner){
     costoreId:owner.costoreId??owner.costore_id??null,
   }
 }
+function stripCredentialSecrets(item){
+  if(!item||typeof item!=='object')return item
+  const next={...item}
+  for(const key of Object.keys(next)){
+    if(/password/i.test(key))delete next[key]
+  }
+  return next
+}
+function normalizeStaff(item){
+  const row=stripCredentialSecrets(item)
+  if(!row||typeof row!=='object')return row
+  return {
+    ...row,
+    credentialSet:row.credentialSet===true,
+  }
+}
 function normalizeWorkspaceActions(actions){
   const list=Array.isArray(actions)?[...actions]:[]
   const aliases=[['update-store','edit-store'],['manage-coach','save-coach','remove-coach'],['decide-application','approve'],['transfer-member','transfer']]
@@ -121,6 +137,7 @@ export function getBusinessStore(contextId){return withBusinessContext(contextId
   return {
     ...result,
     store:normalizeStore(result.store),
+    staff:result.staff.map(normalizeStaff),
     members:result.members.map(normalizeStoreUser),
     owners:result.owners.map(normalizeCostoreOwner),
     childMembers:Array.isArray(result.childMembers)?result.childMembers:[],
@@ -134,7 +151,10 @@ export function saveBusinessCoach(contextId,storeId,id,draft,idempotencyKey){ret
   if(!name||Array.from(name).length>24)throw new Error('请输入1—24字健脑官姓名')
   if(!/^[a-zA-Z0-9_-]{4,32}$/.test(loginAccount))throw new Error('登录账号为4—32位字母、数字、下划线或短横线')
   if(!id&&!idempotencyKey)throw new Error('请完整填写信息后再提交')
-  if(!config.useMock)return request(`/stores/${encodeURIComponent(storeId)}/coaches${id?`/${encodeURIComponent(id)}`:''}`,{method:id?'PATCH':'POST',data:{name,loginAccount,...(password?{loginPassword:password,password}:{}),version:draft.version,idempotencyKey,contextId:context.id}})
+  if(!config.useMock){
+    const result=await request(`/stores/${encodeURIComponent(storeId)}/coaches${id?`/${encodeURIComponent(id)}`:''}`,{method:id?'PATCH':'POST',data:{name,loginAccount,...(password?{loginPassword:password,password}:{}),version:draft.version,idempotencyKey,contextId:context.id}})
+    return result?.coach?{...result,coach:normalizeStaff(result.coach)}:result
+  }
   const state=mockBusinessState(account,context);if(storeId!==state.store.id)throw new Error('您无权管理此门店')
   const fingerprint=JSON.stringify({id,name,loginAccount,version:draft.version}),previous=state.operations.get(idempotencyKey)
   if(previous){if(previous.fingerprint!==fingerprint)throw new Error('信息已变化，请刷新后重新提交');return mockClone(previous.result)}

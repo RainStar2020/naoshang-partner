@@ -107,7 +107,8 @@ test('partner API asset paths with file extensions and type/text article nodes s
     return {id:'pm_5017',title:'联调测试-平台公告',type:'article',allowedOperations:['upload-qr','create-content-share','copy-link'],inviteUrl:'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=ABC',shareUrl:null,mediaUrl:'https://cdn.example.com/art-notice-media.png',content:{version:1,format:'nodes',nodes:[{type:'p',text:'联调测试-平台公告'}]},qrSlotAtEnd:true,h5RouteReady:false}
   })
   const rows=await material.getMaterials('image')
-  assert.equal(rows.items[0].coverUrl,'/assets/ast_c3a53ad118aa.png/file?token=demo')
+  assert.equal(rows.items[0].coverUrl,'/assets/ast_c3a53ad118aa.png/file')
+  assert.equal(String(rows.items[0].coverUrl).includes('token='),false)
   const detail=await material.getMaterial('pm_5017')
   assert.equal(detail.content.format,'nodes')
   assert.equal(detail.content.nodes[0].name,'p')
@@ -122,7 +123,8 @@ test('partner API asset paths with file extensions and type/text article nodes s
 test('job download urls under /assets/*.png/file are treated as success media, not missing results',async()=>{
   const {material}=await setup(false,async()=>({status:'succeeded',downloadUrl:'/assets/ast_result.png/file',shareUrl:'https://h5.naoshang.example.com/#/pages/register/index?inviteCode=ABC'}))
   const result=await material.getMaterialJob('job1')
-  assert.equal(result.downloadUrl,'/assets/ast_result.png/file?token=demo')
+  assert.equal(result.downloadUrl,'/assets/ast_result.png/file')
+  assert.equal(String(result.downloadUrl).includes('token='),false)
   assert.equal(result.shareUrl,'https://h5.naoshang.example.com/#/pages/register/index?inviteCode=ABC')
 })
 

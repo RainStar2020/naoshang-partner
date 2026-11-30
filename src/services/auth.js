@@ -145,5 +145,9 @@ export async function changePassword(oldPassword, password, confirmation) {
   if (!token) throw new Error('登录状态已失效，请重新登录后修改密码')
   await request('/me/password-changes', { method: 'POST', data: { oldPassword, newPassword: password } })
   if (uni.getStorageSync('naoshang-session')?.token !== token) throw new Error('登录状态已变更，请重新登录后修改密码')
-  return { changed: true }
+  // Server invalidates every session for this identity. Drop the local one so
+  // the expired token is not reused, and the user is asked to sign in again.
+  clearSessionCaches()
+  uni.removeStorageSync('naoshang-session')
+  return { changed: true, requireRelogin: true }
 }

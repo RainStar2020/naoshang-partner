@@ -341,7 +341,14 @@ function sendRequest(path, options = {}) {
         console.error('API request failed', { path, statusCode: res.statusCode, code: body.code, traceId })
         reject(error)
       }
-      if (res.statusCode === 401) { if (!isPublic) logout({ revoke: false }); rejectResponse(body.message || body.error || (isPublic ? '公开内容暂不可用' : '登录已过期'), { errorCode: body.errorCode }); return }
+      if (res.statusCode === 401) {
+        const requestPath = String(path || '').split('?')[0]
+        const isAuthPath = requestPath === '/auth' || requestPath.startsWith('/auth/')
+        // Auth challenges (wrong password, expired login ticket) must not clear
+        // an unrelated session or re-enter logout. Expired business tokens do.
+        if (!isPublic && !isAuthPath) logout({ revoke: false })
+        rejectResponse(body.message || body.error || (isPublic ? '公开内容暂不可用' : '登录已过期，请重新登录'), { errorCode: body.errorCode }); return
+      }
       if (res.statusCode >= 200 && res.statusCode < 300) {
         if (isV2) {
           if (body.status === 1) resolve(body.response)

@@ -22,7 +22,8 @@ async function setup() {
     if (cache.has(file)) return cache.get(file)
     let source
     if (file.endsWith('/config')) source = 'export const config = { useMock: true }'
-    else if (file.endsWith('/api')) source = 'export function request() { throw new Error("Unexpected network request") } export function clearBootstrapCache() {} export async function getBootstrap() {}'
+    else if (file.endsWith('/api')) source = 'export function request() { throw new Error("Unexpected network request") } export function clearBootstrapCache() {} export function clearSessionCaches() {} export async function getBootstrap() {} export function normalizeEntitlement(value) { return value || {} } export async function cacheMyInviteCode() { return null } export function getCachedMyInviteCode() { return null }'
+    else if (file.endsWith('/china-area-data')) source = 'const data = {}; export default data'
     else source = fs.readFileSync(file + '.js', 'utf8')
     const module = new vm.SourceTextModule(source, { context, identifier: file })
     cache.set(file, module)
@@ -110,3 +111,50 @@ test('WeChat registration requires a valid authorization and consumes the bindin
   assert.equal(auth.getWechatBinding(), null)
 })
 
+
+test('real password change clears the local session so the old token cannot be reused', async () => {
+  const storage = new Map()
+  storage.set('naoshang-session', { token: 'old-token', user: { id: 'u1' } })
+  const requests = []
+  const context = vm.createContext({
+    console,
+    uni: {
+      getStorageSync: key => storage.get(key),
+      setStorageSync: (key, value) => storage.set(key, value),
+      removeStorageSync: key => storage.delete(key),
+    },
+  })
+  const cache = new Map()
+  async function load(file) {
+    if (cache.has(file)) return cache.get(file)
+    let source
+    if (file.endsWith('/config')) source = 'export const config = { useMock: false }'
+    else if (file.endsWith('/api')) source = `
+      export function request(path, options) { globalThis.__passwordRequests.push({ path, options }); return Promise.resolve({ ok: true }) }
+      export function clearSessionCaches() { globalThis.__cleared = true }
+      export function clearBootstrapCache() {}
+      export async function getBootstrap() {}
+      export function normalizeEntitlement(value) { return value || {} }
+      export async function cacheMyInviteCode() { return null }
+      export function getCachedMyInviteCode() { return null }
+    `
+    else if (file.endsWith('/china-area-data')) source = 'const data = {}; export default data'
+    else source = fs.readFileSync(file + '.js', 'utf8')
+    const module = new vm.SourceTextModule(source, { context, identifier: file })
+    cache.set(file, module)
+    await module.link((specifier, parent) => load(path.resolve(path.dirname(parent.identifier), specifier).replaceAll('\\', '/')))
+    return module
+  }
+  context.__passwordRequests = requests
+  context.__cleared = false
+  const base = path.resolve(__dirname, '../src/services').replaceAll('\\', '/')
+  const authModule = await load(base + '/auth')
+  await authModule.evaluate()
+  const result = await authModule.namespace.changePassword('Old-pass1', 'New-pass1', 'New-pass1')
+  assert.equal(result.changed, true)
+  assert.equal(result.requireRelogin, true)
+  assert.equal(storage.has('naoshang-session'), false)
+  assert.equal(context.__cleared, true)
+  assert.equal(requests[0].path, '/me/password-changes')
+  assert.equal(JSON.stringify([...storage.values()]).includes('New-pass1'), false)
+})

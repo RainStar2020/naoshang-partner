@@ -75,6 +75,86 @@ function points(value, { allowNegative = false } = {}) {
     : null;
 }
 
+
+export function maskBankNumber(value) {
+  const digits = String(value || "").replaceAll(" ", "");
+  if (!/^\d{16,19}$/.test(digits)) return "";
+  return `**** **** **** ${digits.slice(-4)}`;
+}
+
+function compactBody(data) {
+  return Object.fromEntries(
+    Object.entries(data || {}).filter(
+      ([, value]) => value !== undefined && value !== null && value !== "",
+    ),
+  );
+}
+
+export async function registerPartnerPayee(input = {}, contextId) {
+  const current = account();
+  const accountType = String(input.accountType || "").trim();
+  const name = String(input.name || "").trim();
+  const bankName = String(input.bankName || "").trim();
+  const bankNumber = String(input.bankNumber || "").replaceAll(" ", "");
+  if (
+    !["PERSONAL", "COMPANY"].includes(accountType) ||
+    !name ||
+    name.length > 60 ||
+    !bankName ||
+    bankName.length > 60 ||
+    !/^\d{16,19}$/.test(bankNumber)
+  )
+    fail("请完善收款人、开户行及银行卡号");
+  const result = await request("/wallet/payees", {
+    method: "POST",
+    data: compactBody({
+      accountType,
+      name,
+      bankName,
+      bankNumber,
+      contextId: redemptionContextIdOf(contextId),
+    }),
+  });
+  checkAccount(current);
+  if (!result?.payeeToken) fail("收款账户保存未完成，请检查信息后重试");
+  // The API only returns {payeeToken}. Never keep or invent a full card number.
+  return { payeeToken: String(result.payeeToken) };
+}
+
+export async function createPartnerWithdrawalQuote(
+  pointsInput,
+  contextId,
+  payeeToken,
+) {
+  const current = account();
+  const resolvedContextId = redemptionContextIdOf(contextId);
+  const amount = Number(pointsInput);
+  if (!Number.isFinite(amount) || amount <= 0) fail("请输入兑换积分");
+  const result = await request("/wallet/withdrawal-quotes", {
+    method: "POST",
+    data: compactBody({
+      points: amount,
+      amount,
+      contextId: resolvedContextId,
+      payeeToken: payeeToken ? String(payeeToken) : undefined,
+    }),
+  });
+  checkAccount(current);
+  const id = result?.id || result?.quoteId;
+  if (!id) fail("提现报价未完成，请稍后重试");
+  return {
+    ...result,
+    id: String(id),
+    quoteId: String(id),
+    points: Number.isFinite(Number(result.points)) ? Number(result.points) : amount,
+    availablePoints:
+      result.availablePoints == null || result.availablePoints === ""
+        ? null
+        : Number(result.availablePoints),
+    expiresAt: result.expiresAt ?? null,
+  };
+}
+
 function store(value) {
   if (!value || typeof value !== "object" || !value.id || !value.name)
     return null;
@@ -188,6 +268,7 @@ export async function exchangePartnerPoints(
   idempotencyKey,
   contextId,
   identity,
+  options = {},
 ) {
   const current = account();
   const resolvedContextId = redemptionContextIdOf(contextId);
@@ -197,19 +278,24 @@ export async function exchangePartnerPoints(
   const storageKey = exchangeIntentKey(current.id, resolvedContextId);
   const pending = uni.getStorageSync(storageKey);
   const requestIdentity = identity || identityOfContextId(resolvedContextId);
-  if (pending && (pending.points !== amount || pending.idempotencyKey !== idempotencyKey || pending.identity !== requestIdentity))
+  const requestPayeeToken = options.payeeToken ? String(options.payeeToken) : "";
+  if (pending && (pending.points !== amount || pending.idempotencyKey !== idempotencyKey || pending.identity !== requestIdentity || String(pending.payeeToken || "") !== requestPayeeToken))
     fail("上一笔兑换结果待确认，请先查看记录或重试原请求");
-  uni.setStorageSync(storageKey, {points: amount, idempotencyKey, identity: requestIdentity});
+  uni.setStorageSync(storageKey, {points: amount, idempotencyKey, identity: requestIdentity, payeeToken: requestPayeeToken});
   try {
+    const quote = await createPartnerWithdrawalQuote(
+      amount,
+      resolvedContextId,
+      options.payeeToken,
+    );
+    checkAccount(current);
     const result = await request("/wallet/withdrawals", {
       method: "POST",
-      data: {
-        points: amount,
-        amount,
+      data: compactBody({
+        quoteId: quote.id,
         idempotencyKey,
         contextId: resolvedContextId,
-        identity: identity || identityOfContextId(resolvedContextId),
-      },
+      }),
     });
     checkAccount(current);
     if (!result || typeof result !== "object")

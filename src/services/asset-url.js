@@ -1,5 +1,4 @@
 import {config} from '../config'
-import {getSession} from './api'
 
 export function isAssetPath(value){return typeof value==='string'&&/^\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9]+)?\/file$/.test(value.trim())}
 function origin(){
@@ -21,6 +20,7 @@ export function apiUrl(value){
 export function assetUrl(value){
   const path=String(value||'').trim()
   if(!isAssetPath(path))return path
-  const url=apiUrl(path),token=getSession()?.token
-  return token?`${url}${url.includes('?')?'&':'?'}token=${encodeURIComponent(token)}`:url
+  // Auth for asset files goes on the request as Authorization: Bearer.
+  // Query-string tokens are ignored by the upcoming API and will 401 after restart.
+  return apiUrl(path)
 }

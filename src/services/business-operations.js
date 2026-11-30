@@ -240,9 +240,10 @@ export function previewBusinessOperation(kind,contextId,input,entryId=''){
     if(kind==='upgrade' && [input.standardQuantity,input.activityQuantity,input.standardQuota,input.activityQuota].some(value=>value!=null && (!Number.isInteger(Number(value))||Number(value)<0||Number(value)>9999)))throw new Error('使用名额须为0—9999的整数')
     const standardQuota=kind==='upgrade'&&input.standardQuota!=null?Number(input.standardQuota):kind==='upgrade'&&input.standardQuantity!=null?Number(input.standardQuantity):undefined
     const activityQuota=kind==='upgrade'&&input.activityQuota!=null?Number(input.activityQuota):kind==='upgrade'&&input.activityQuantity!=null?Number(input.activityQuantity):undefined
-    const payload={planId:input.planId,targetAccountId:input.targetAccountId,quantity:['quota-transfer','quota-purchase'].includes(kind)?Number(input.quantity):undefined,targetLevel:input.targetLevel,standardQuota,activityQuota,storeId:input.storeId,accountType:input.accountType,payeeToken:input.payeeToken,amount:kind==='withdraw'?parseAmount(input.amount):undefined,targetId:input.targetId}
+    const withdrawAmount=kind==='withdraw'?parseAmount(input.amount??input.points):undefined
+    const payload={planId:input.planId,targetAccountId:input.targetAccountId,quantity:['quota-transfer','quota-purchase'].includes(kind)?Number(input.quantity):undefined,targetLevel:input.targetLevel,standardQuota,activityQuota,storeId:input.storeId,accountType:input.accountType,payeeToken:input.payeeToken,amount:withdrawAmount,points:withdrawAmount,targetId:input.targetId}
     if(kind==='allocation')Object.assign(payload,{agentId:input.agentId,percent:input.percent??100,allocationKind:allocationKind(input.allocationKind),targets:input.targets})
-    if(!config.useMock){const result=await request(quoteEndpoint(kind,entryId),{method:'POST',data:{...payload,contextId:context.id,entryId}});if(kind==='allocation')validAllocationQuote(result);validateQuote(result);return result}
+    if(!config.useMock){const data=Object.fromEntries(Object.entries({...payload,contextId:context.id,entryId}).filter(([,value])=>value!==undefined&&value!==null&&value!==''));const result=await request(quoteEndpoint(kind,entryId),{method:'POST',data});if(kind==='allocation')validAllocationQuote(result);return validateQuote(result,kind)}
     return mockOperationPreview(kind,account,context,input,entryId,payload)
   })
 }
@@ -251,12 +252,30 @@ export function previewBusinessOperation(kind,contextId,input,entryId=''){
 export function registerBusinessPayee(contextId,input){return withBusinessContext(contextId,null,async(account,context)=>{
  const name=String(input.name||'').trim(),bankName=String(input.bankName||'').trim(),bankNumber=String(input.bankNumber||'').replaceAll(' ','')
  if(!['PERSONAL','COMPANY'].includes(input.accountType)||!name||name.length>60||!bankName||bankName.length>60||!/^\d{16,19}$/.test(bankNumber))throw new Error('请完善收款人、开户行及银行卡号')
- if(!config.useMock){const result=await request('/wallet/payees',{method:'POST',data:{contextId,accountType:input.accountType,name,bankName,bankNumber}});if(!result?.payeeToken)throw new Error('收款账户保存未完成，请检查信息后重试');return result}
+ if(!config.useMock){const result=await request('/wallet/payees',{method:'POST',data:{contextId,accountType:input.accountType,name,bankName,bankNumber}});if(!result?.payeeToken)throw new Error('收款账户保存未完成，请检查信息后重试');return {payeeToken:String(result.payeeToken)}}
  const state=mockBusinessState(account,context);state.payees=state.payees||{};const maskedBankNumber=`**** **** **** ${bankNumber.slice(-4)}`,fingerprint=JSON.stringify([input.accountType,name,bankName,maskedBankNumber]),old=Object.values(state.payees).find(x=>x.fingerprint===fingerprint)
  if(old)return {payeeToken:old.payeeToken}
  const payeeToken=`mock-payee-${Object.keys(state.payees).length+1}`;state.payees[payeeToken]={payeeToken,accountType:input.accountType,name,bankName,maskedBankNumber,fingerprint};saveMockBusinessState(account,context);return {payeeToken}
 })}
-function validateQuote(quote){if(!quote?.id||!Array.isArray(quote.details)||!Number.isFinite(quote.expiresAt)||!Number.isFinite(quote.serverTime))throw new Error('本次操作暂时无法预览，请稍后重试')}
+function parseQuoteTime(value){
+  if(value==null||value==='')return NaN
+  if(typeof value==='number'&&Number.isFinite(value))return value
+  if(typeof value==='string'&&/^\d+$/.test(value.trim()))return Number(value)
+  const parsed=Date.parse(value)
+  return Number.isFinite(parsed)?parsed:NaN
+}
+function validateQuote(quote,kind){
+  if(!quote?.id)throw new Error('本次操作暂时无法预览，请稍后重试')
+  const expiresAt=parseQuoteTime(quote.expiresAt)
+  if(!Number.isFinite(expiresAt))throw new Error('本次操作暂时无法预览，请稍后重试')
+  const serverTime=parseQuoteTime(quote.serverTime)
+  const details=Array.isArray(quote.details)?quote.details:(kind==='withdraw'?[
+    ...(quote.points!=null&&Number.isFinite(Number(quote.points))?[{label:'兑换积分',value:Number(quote.points),kind:'money'}]:[]),
+    ...(quote.availablePoints!=null&&Number.isFinite(Number(quote.availablePoints))?[{label:'可兑换积分',value:Number(quote.availablePoints),kind:'money'}]:[]),
+  ]:null)
+  if(!Array.isArray(details))throw new Error('本次操作暂时无法预览，请稍后重试')
+  return {...quote,expiresAt,serverTime:Number.isFinite(serverTime)?serverTime:Date.now(),details}
+}
 export function commitBusinessOperation(kind,contextId,quoteId,idempotencyKey,entryId='',input={}){
   guardKind(kind)
   return withBusinessContext(contextId,context=>capability(kind,context),async(account,context)=>{

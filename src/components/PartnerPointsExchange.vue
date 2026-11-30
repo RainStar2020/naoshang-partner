@@ -26,6 +26,17 @@
         </view>
         <text v-if="options.hasNegativeBalance && options.negativeBalanceHint" class="exchange-negative">{{ options.negativeBalanceHint }}</text>
         <text v-if="options.rateNote" class="exchange-note">{{ options.rateNote }}</text>
+        <view class="exchange-payee">
+          <text class="exchange-label">收款账户（可选）</text>
+          <view class="exchange-payee-types">
+            <button :class="{ selected: accountType === 'PERSONAL' }" :disabled="busy || uncertain" @click="setAccountType('PERSONAL')">个人</button>
+            <button :class="{ selected: accountType === 'COMPANY' }" :disabled="busy || uncertain" @click="setAccountType('COMPANY')">对公</button>
+          </view>
+          <input class="exchange-input exchange-payee-input" :value="payeeName" :disabled="busy || uncertain" maxlength="60" placeholder="收款人姓名" placeholder-class="exchange-placeholder" @input="onPayeeField('payeeName', $event)" />
+          <input class="exchange-input exchange-payee-input" :value="bankName" :disabled="busy || uncertain" maxlength="60" placeholder="开户行" placeholder-class="exchange-placeholder" @input="onPayeeField('bankName', $event)" />
+          <input class="exchange-input exchange-payee-input" :value="bankNumber" :disabled="busy || uncertain" maxlength="23" placeholder="银行卡号（16–19位）" placeholder-class="exchange-placeholder" @input="onPayeeField('bankNumber', $event)" />
+          <text v-if="maskedPayee" class="exchange-note">将使用 {{ maskedPayee }}，接口只保存收款令牌，不会回传完整卡号</text>
+        </view>
         <text v-if="operationError" class="exchange-error" role="alert">{{ operationError }}</text>
         <button
           class="exchange-submit"
@@ -44,13 +55,19 @@
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { money } from '../features/exclusive/format'
 import { pickMetricNumber } from '../features/business/metric-display'
-import { getPartnerPointsOptions, exchangePartnerPoints, getPendingPartnerExchange } from '../services/partner-wallet'
+import { getPartnerPointsOptions, exchangePartnerPoints, getPendingPartnerExchange, registerPartnerPayee, maskBankNumber } from '../services/partner-wallet'
 import { useAsyncPage } from '../composables/useAsyncPage'
 import FeaturePageState from './FeaturePageState.vue'
 import MetricSkeleton from './MetricSkeleton.vue'
 
 const props = defineProps({ pageQuery: Object })
 const amount = ref('')
+const accountType = ref('PERSONAL')
+const payeeName = ref('')
+const bankName = ref('')
+const bankNumber = ref('')
+const payeeToken = ref('')
+const maskedPayee = ref('')
 const result = ref(null)
 const busy = ref(false)
 const operationError = ref('')
@@ -92,6 +109,28 @@ const resultNote = computed(() =>
     : '结果以所属身份的后台记录为准。',
 )
 
+
+function setAccountType(value) {
+  if (busy.value || uncertain.value) return
+  accountType.value = value
+  payeeToken.value = ''
+  maskedPayee.value = ''
+  operationError.value = ''
+  ++epoch
+}
+
+function onPayeeField(field, event) {
+  if (busy.value || uncertain.value) return
+  const raw = String(event.detail?.value ?? '')
+  if (field === 'payeeName') payeeName.value = raw
+  if (field === 'bankName') bankName.value = raw
+  if (field === 'bankNumber') bankNumber.value = raw.replace(/[^\d]/g, '')
+  payeeToken.value = ''
+  maskedPayee.value = maskBankNumber(bankNumber.value)
+  operationError.value = ''
+  ++epoch
+}
+
 function onAmount(event) {
   if (busy.value || uncertain.value) return
   amount.value = String(event.detail?.value ?? '').replace(/[^\d.]/g, '')
@@ -119,7 +158,20 @@ async function submit() {
   try {
     const points = uncertain.value ? Number(amount.value) : validateAmount()
     if (!attemptKey) attemptKey = `points-exchange-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const output = await exchangePartnerPoints(points, attemptKey, props.pageQuery?.contextId)
+    let token = payeeToken.value
+    if (!token && (payeeName.value.trim() || bankName.value.trim() || bankNumber.value.replaceAll(' ', ''))) {
+      const payee = await registerPartnerPayee({
+        accountType: accountType.value,
+        name: payeeName.value,
+        bankName: bankName.value,
+        bankNumber: bankNumber.value,
+      }, props.pageQuery?.contextId)
+      if (!active || current !== epoch) return
+      token = payee.payeeToken
+      payeeToken.value = token
+      maskedPayee.value = maskBankNumber(bankNumber.value)
+    }
+    const output = await exchangePartnerPoints(points, attemptKey, props.pageQuery?.contextId, undefined, token ? { payeeToken: token } : {})
     if (!active || current !== epoch) return
     result.value = output
     uncertain.value = false
@@ -268,5 +320,33 @@ defineExpose({ refresh })
   color: #a8adc3;
   font-size: 0.85em;
   line-height: 1.6;
+}
+
+.exchange-payee {
+  margin: 0 0 1.1em;
+}
+.exchange-payee-types {
+  display: flex;
+  gap: 0.6em;
+  margin: 0 0 0.7em;
+}
+.exchange-payee-types button {
+  flex: 1;
+  margin: 0;
+  padding: 0.45em 0.6em;
+  border-radius: 2em;
+  background: #464c6b;
+  color: #edf4ff;
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+.exchange-payee-types button.selected {
+  background: linear-gradient(95deg, #0340ff, #009bff);
+}
+.exchange-payee-types button::after {
+  border: 0;
+}
+.exchange-payee-input {
+  margin-top: 0.55em;
 }
 </style>

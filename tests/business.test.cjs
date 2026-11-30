@@ -125,6 +125,7 @@ test('remote withdrawal quotes use yuan, while the preview flag cannot bypass mi
   const {operations,service}=await setup({useMock:false,remote:async(url,options)=>{if(url==='/me/bootstrap')return {businessContexts:[context]};calls.push({url,options});return {id:'real-quote',details:[],expiresAt:Date.now()+10000,serverTime:Date.now()}}})
   await operations.previewBusinessOperation('withdraw',context.id,{amount:'10.10',accountType:'PERSONAL',payeeToken:'saved-payee'})
   assert.equal(calls[0].options.data.amount,10.10)
+  assert.equal(calls[0].options.data.points,10.10)
   await assert.rejects(service.getBusinessReport('wholesale','income',context.id),/权限/)
 })
 test('periodic awards stay out of instant income and unsettled rows are not withdrawable',async()=>{
@@ -199,4 +200,62 @@ test('income classification uses business fields and leaves opaque ledger IDs in
  assert.deepEqual(Array.from(report.items,item=>item.id),['div-ledger-abc','global-opaque'])
  assert.equal(report.items[0].withdrawable,false)
  assert.equal(report.items[0].amount,100)
+})
+
+test('agency team drill keeps the viewer contextId and puts the subordinate in the path', async () => {
+  const calls = []
+  const context = { id: 'agency:A:asg_1', module: 'agency', accountId: 'A', assignmentId: 'asg_1', agencyType: 'CITY', capabilities: ['agency:team'] }
+  const { service } = await setup({ useMock: false, remote: async (url, options) => {
+    if (url === '/me/bootstrap') return { businessContexts: [context] }
+    calls.push({ url, options })
+    return { id: 'child-node', name: '下级代理', members: [], stores: [] }
+  } })
+  const node = await service.getBusinessTeamNode(context.id, 'child-node')
+  assert.equal(node.id, 'child-node')
+  assert.equal(calls[0].url, '/agency/team/child-node')
+  assert.equal(calls[0].options.data.contextId, 'agency:A:asg_1')
+  assert.equal(calls[0].options.data.assignmentId, 'asg_1')
+  assert.notEqual(calls[0].options.data.contextId, 'child-node')
+})
+
+test('store staff and coach replies drop plaintext password fields from the API', async () => {
+  const context = { id: 'agency:A:store-1', module: 'agency', accountId: 'A', assignmentId: 'asg_store', agencyType: 'STORE', storeId: 'store-1', store: { id: 'store-1', name: '测试店', number: 'NO.009' }, capabilities: ['agency:store-management'] }
+  const { store } = await setup({ useMock: false, remote: async (url) => {
+    if (url === '/me/bootstrap') return { businessContexts: [context] }
+    if (url === '/agency/store-workspace') return {
+      store: { id: 'store-1', name: '测试店', number: 'NO.009', version: 1 },
+      staff: [{ id: 'coach-1', name: '健脑官甲', loginAccount: 'coach-a', loginPassword: 'Secret-123', password: 'Secret-123', credentialSet: true, version: 1 }],
+      approvals: [], members: [], owners: [], allowedActions: ['manage-coach'],
+    }
+    if (String(url).includes('/coaches')) return { coach: { id: 'coach-2', name: '健脑官乙', loginAccount: 'coach-b', password: 'New-pass-123', loginPassword: 'New-pass-123', credentialSet: true, invitationStatus: 'ACTIVE', version: 1 } }
+    throw new Error(url)
+  } })
+  const workspace = await store.getBusinessStore(context.id)
+  assert.equal(workspace.staff[0].loginAccount, 'coach-a')
+  assert.equal(workspace.staff[0].credentialSet, true)
+  assert.equal(Object.keys(workspace.staff[0]).some(key => /password/i.test(key)), false)
+  const saved = await store.saveBusinessCoach(context.id, 'store-1', '', { name: '健脑官乙', loginAccount: 'coach-b', password: 'New-pass-123' }, 'idem-coach')
+  assert.equal(saved.coach.id, 'coach-2')
+  assert.equal(Object.keys(saved.coach).some(key => /password/i.test(key)), false)
+})
+
+test('remote withdrawal quotes accept points, ISO expiry, and no details array', async () => {
+  const calls = []
+  const context = { id: 'real-wallet-scope', module: 'wholesale', accountId: 'A', capabilities: ['wallet:withdraw'] }
+  const { operations } = await setup({ useMock: false, remote: async (url, options) => {
+    if (url === '/me/bootstrap') return { businessContexts: [context] }
+    calls.push({ url, options })
+    if (url === '/wallet/payees') return { payeeToken: 'pay_remote', bankNumber: '6222000000001234567', name: '测试' }
+    return { id: 'qt_iso', points: 10.1, availablePoints: 88, expiresAt: '2026-11-30T12:00:00.000Z' }
+  } })
+  const payee = await operations.registerBusinessPayee(context.id, { accountType: 'PERSONAL', name: '测试', bankName: '测试银行', bankNumber: '6222000000001234567' })
+  assert.deepEqual(Object.keys(payee), ['payeeToken'])
+  const quote = await operations.previewBusinessOperation('withdraw', context.id, { points: '10.10', accountType: 'PERSONAL', payeeToken: payee.payeeToken })
+  assert.equal(calls[1].url, '/wallet/withdrawal-quotes')
+  assert.equal(calls[1].options.data.points, 10.10)
+  assert.equal(calls[1].options.data.amount, 10.10)
+  assert.equal(quote.id, 'qt_iso')
+  assert.equal(Array.isArray(quote.details), true)
+  assert.equal(Number.isFinite(quote.expiresAt), true)
+  assert.equal(Number.isFinite(quote.serverTime), true)
 })
