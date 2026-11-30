@@ -45,7 +45,7 @@ export const commerceProducts=[
   catalogProduct(commerceCategories[5],{title:'陪练卡',fulfillmentType:'OFFLINE_SERVICE',requiresMember:true,pricePresentation:'tiered',standardAmount:1200,activityAmount:1000,memberAmounts:[900,800,750,650],specGroups:pairGroups(['10课时','20课时']),skus:pairSkus('coaching',['10课时','20课时'],[1000,1800])}),
   {...catalogProduct(commerceCategories[2],{title:'特色产品',fulfillmentType:'PHYSICAL',requiresMember:false,pricePresentation:'tiered',standardAmount:100,activityAmount:80,memberAmounts:[72,64,60,52],specGroups:pairGroups(['默认']),skus:pairSkus('featured',['默认'],[80])}),id:'product-featured'},
 ]
-const stores=[{id:'shop-1',name:'脑商训练营梧桐街店',number:'NO.001',address:'河南省郑州市管城回族区航海东路与中州大道交叉口西美景龙堂3c-1',managerName:'李志远',phone:'19919988991',coverUrl:'/static/agency/store-wutong.png'},{id:'shop-2',name:'脑商训练营文化路店',number:'NO.002',address:'郑州市文化路成长中心',managerName:'李老师',phone:'',coverUrl:'/static/common/icon-store.png'}]
+const stores=[{id:'shop-1',name:'脑商训练营梧桐街店',number:'NO.001',address:'河南省郑州市管城回族区航海东路与中州大道交叉口西美景龙堂3c-1',managerName:'李志远',phone:'19919988991',coverUrl:''},{id:'shop-2',name:'脑商训练营文化路店',number:'NO.002',address:'郑州市文化路成长中心',managerName:'李老师',phone:'',coverUrl:''}]
 // checkoutDiscountLabel, rolePrices and coupon scope/threshold labels are layout fixtures.
 // payableAmount subtracts the coupon amount only. scopeLabel is not a redemption rule.
 const stamp=()=>new Date().toISOString()

@@ -17,7 +17,7 @@ function toCheckoutStore(store){
     address:String(storeDisplayAddress(store)||store.address||''),
     managerName:String(store.managerName||manager?.name||''),
     phone:String(store.phone||store.managerPhone||manager?.phone||''),
-    coverUrl:String(storePhotoUrl(store)||store.coverUrl||store.imageUrl||''),
+    coverUrl:String(storePhotoUrl(store)||''),
   }
 }
 

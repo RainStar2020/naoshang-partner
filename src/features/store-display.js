@@ -1,15 +1,20 @@
+function remoteStorePhoto(value) {
+  if (typeof value !== 'string') return ''
+  const text = value.trim()
+  if (!text || text.startsWith('/static/') || text.startsWith('static/')) return ''
+  return text
+}
+
 export function storePhotoUrl(store) {
   if (!store || typeof store !== 'object') return ''
-  const value = store.storefrontUrl
-    || store.storefrontPhotoUrl
-    || store.coverUrl
-    || store.imageUrl
-    || store.storeImage
-    || store.photoUrl
-    || store.photo
-    || store.cover
-    || ''
-  return typeof value === 'string' ? value.trim() : ''
+  return remoteStorePhoto(store.storefrontUrl)
+    || remoteStorePhoto(store.storefrontPhotoUrl)
+    || remoteStorePhoto(store.coverUrl)
+    || remoteStorePhoto(store.imageUrl)
+    || remoteStorePhoto(store.storeImage)
+    || remoteStorePhoto(store.photoUrl)
+    || remoteStorePhoto(store.photo)
+    || remoteStorePhoto(store.cover)
 }
 
 export function storeDisplayAddress(store) {

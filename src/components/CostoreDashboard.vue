@@ -13,7 +13,7 @@
     <button class="costore-switch" @click="moduleOpen=true"><image src="/static/common/icon-switch.png" mode="aspectFit"/><text>切换模块</text></button>
    </view>
    <view class="costore-store">
-    <image class="costore-cover" :src="storePhotoUrl(store) || '/static/agency/store-wutong.png'" mode="aspectFill"/>
+    <image v-if="storePhotoUrl(store)" class="costore-cover" :src="storePhotoUrl(store)" mode="aspectFill"/>
     <view class="costore-store-copy">
      <view class="costore-store-name">{{store?.name || context?.label || '合店门店'}}<text v-if="store?.number">{{store.number}}</text></view>
      <text class="costore-address">{{storeDisplayAddress(store) || store?.address || '地址待后台提供'}}</text>
@@ -35,7 +35,7 @@
    <view class="costore-store-bar"><button aria-label="返回" @click="storesOpen=false"><image src="/static/common/icon-back.png" mode="aspectFit"/></button><text>切换门店</text></view>
    <view class="costore-store-list">
     <button v-for="item in contexts" :key="item.id" @click="chooseContext(item.id)">
-     <image class="costore-cover" :src="storePhotoUrl(item.store) || '/static/agency/store-wutong.png'" mode="aspectFill"/>
+     <image v-if="storePhotoUrl(item.store)" class="costore-cover" :src="storePhotoUrl(item.store)" mode="aspectFill"/>
      <view class="costore-store-copy">
       <view class="costore-store-name">{{item.store?.name || item.label}}<text v-if="item.store?.number">{{item.store.number}}</text></view>
       <text class="costore-address">{{storeDisplayAddress(item.store) || item.store?.address || '地址待后台提供'}}</text>

@@ -22,7 +22,7 @@
      </template>
      <template v-else-if="kind==='bind-store'">
       <view class="wh-bind-region"><text>区域选择</text><RegionPicker :label="region.names.join('') || '请选择地区'" :codes="region.codes" plain @change="region=$event"/></view>
-      <view class="wh-bind-stores"><button v-if="options.headquarters" class="wh-store wh-bind-hq" :disabled="locked" @click="chooseStore(options.headquarters)"><view><view>总部服务</view><text class="wh-muted">当前地区没有可服务门店，可选择总部服务</text></view><image class="wh-chevron" src="/static/common/icon-chevron-right.png" mode="aspectFit"/></button><button v-for="store in stores" :key="store.key || store.id" class="wh-store wh-bind-store" :disabled="locked" @click="chooseStore(store)"><image class="wh-store-cover" :src="store.coverUrl || '/static/common/icon-store.png'" mode="aspectFill"/><view><view class="wh-store-name">{{store.name}} <text class="wh-tag">{{store.number}}</text></view><view class="wh-muted">店长信息：{{store.manager || ''}}<text v-if="store.phone">/{{store.phone}}</text></view><view class="wh-muted">{{store.address}}</view></view><image class="wh-chevron" src="/static/common/icon-chevron-right.png" mode="aspectFit"/></button><EmptyState v-if="!stores.length" text="当前地区暂无服务门店"/></view>
+      <view class="wh-bind-stores"><button v-if="options.headquarters" class="wh-store wh-bind-hq" :disabled="locked" @click="chooseStore(options.headquarters)"><view><view>总部服务</view><text class="wh-muted">当前地区没有可服务门店，可选择总部服务</text></view><image class="wh-chevron" src="/static/common/icon-chevron-right.png" mode="aspectFit"/></button><button v-for="store in stores" :key="store.key || store.id" class="wh-store wh-bind-store" :disabled="locked" @click="chooseStore(store)"><image v-if="storePhotoUrl(store)" class="wh-store-cover" :src="storePhotoUrl(store)" mode="aspectFill"/><view><view class="wh-store-name">{{store.name}} <text class="wh-tag">{{store.number}}</text></view><view class="wh-muted">店长信息：{{store.manager || ''}}<text v-if="store.phone">/{{store.phone}}</text></view><view class="wh-muted">{{store.address}}</view></view><image class="wh-chevron" src="/static/common/icon-chevron-right.png" mode="aspectFit"/></button><EmptyState v-if="!stores.length" text="当前地区暂无服务门店"/></view>
      </template>
      <template v-else-if="kind==='withdraw'"><view class="wh-card"><text>可提现积分</text><view class="wh-available"><text class="wh-blue">{{points(available)}}</text></view></view></template>
      <text v-if="operationError" class="wh-error" role="alert">{{operationError}}</text>
@@ -43,6 +43,7 @@ import {getBusinessContext,getBusinessOverview} from '../services/business'
 import {getBusinessOperationOptions,previewBusinessOperation,commitBusinessOperation,getBusinessOperationIntent,rememberBusinessOperationIntent,commitPaymentRef,isCommitAwaitingPayment} from '../services/business-operations'
 import {getCommerceOrder} from '../services/commerce'
 import {storeBindingErrorMessage} from '../services/store-binding'
+import {storePhotoUrl} from '../features/store-display'
 import {invalidateGetRequestCache} from '../services/api'
 import {useAsyncPage} from '../composables/useAsyncPage'
 import FeaturePageState from './FeaturePageState.vue'

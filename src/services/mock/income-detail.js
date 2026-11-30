@@ -8,7 +8,7 @@ const shop = {
   number: 'NO.001',
   address: '河南省郑州市管城回族区航海东路与中州大道交叉口西美景龙堂3c-1',
   manager: `李志远/${phone}`,
-  imageUrl: '/static/agency/store-wutong.png',
+  imageUrl: '',
 }
 
 const inspectionChoices = [

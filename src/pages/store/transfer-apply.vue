@@ -50,10 +50,10 @@
             @click="ask(store)"
           >
             <image
+              v-if="store.coverUrl"
               class="store-cover"
-              :class="{ placeholder: !store.coverUrl }"
-              :src="coverOf(store)"
-              :mode="store.coverUrl ? 'aspectFill' : 'aspectFit'"
+              :src="store.coverUrl"
+              mode="aspectFill"
             />
             <view class="store-copy">
               <view class="store-name"
@@ -115,7 +115,6 @@
   import FeaturePageState from "../../components/FeaturePageState.vue";
   import EmptyState from "../../components/EmptyState.vue";
   useAuth();
-  const fallbackCover = "/static/common/icon-store.png";
   let contextId = "",
     memberId = "",
     key = "",
@@ -171,9 +170,6 @@
     if (!list.some((store) => (store.regionCodes || []).length)) return list;
     return list.filter((store) => storeMatchesRegion(store, codes));
   });
-  function coverOf(store) {
-    return store?.coverUrl || fallbackCover;
-  }
   function managerLabel(store) {
     const name = store?.managerName || store?.manager || "";
     const phone = store?.phone || store?.contact || "";

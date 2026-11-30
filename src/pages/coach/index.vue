@@ -30,7 +30,7 @@
   <view v-if="storeOpen && data?.store" class="coach-mask" @click="storeOpen=false">
    <view class="coach-store-wrap" @click.stop>
     <view class="coach-store-dialog" role="dialog" aria-label="门店信息">
-     <image class="coach-store-cover" :src="storePhotoUrl(data.store) || '/static/agency/store-wutong.png'" mode="aspectFill"/>
+     <image v-if="storePhotoUrl(data.store)" class="coach-store-cover" :src="storePhotoUrl(data.store)" mode="aspectFill"/>
      <view>
       <view class="coach-store-name">{{data.store.name || '门店'}}<text v-if="data.store.number">{{data.store.number}}</text></view>
       <text>{{storeDisplayAddress(data.store) || data.store.address || '地址待后台提供'}}</text>

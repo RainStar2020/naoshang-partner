@@ -10,7 +10,7 @@ export function mockExclusiveState(user) {
   return states.get(user.id)
 }
 export function saveMockExclusiveState(user){const state=mockExclusiveState(user);uni.setStorageSync(`naoshang-mock-exclusive-v2:${user.id}`,JSON.parse(JSON.stringify({quotes:[...state.quotes],applications:state.applications,operations:[...state.operations]})))}
-const costoreShop = { coverUrl: '/static/agency/store-wutong.png', managerName: '李志远', phone: '19919988991', monthlyFee: 69800, ownerLabel: '当前已有8位合店老板', address: '河南省郑州市管城回族区航海东路与中州大道交叉口西美景龙堂3c-1' }
+const costoreShop = { coverUrl: '', managerName: '李志远', phone: '19919988991', monthlyFee: 69800, ownerLabel: '当前已有8位合店老板', address: '河南省郑州市管城回族区航海东路与中州大道交叉口西美景龙堂3c-1' }
 export function mockCostoreOptions() {
   // Mock quotation uses the same monthly fee as the store card; real prices come from API.
   return { mockOnly: true, stores: [

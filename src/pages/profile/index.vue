@@ -23,7 +23,7 @@
       <view class="me-card store-card">
         <view class="me-section-title">绑定门店</view>
         <view v-if="data.store" class="me-store">
-          <image :src="storePhotoUrl(data.store) || data.store.coverUrl || '/static/common/icon-store.png'" mode="aspectFill" />
+          <image v-if="storePhotoUrl(data.store)" :src="storePhotoUrl(data.store)" mode="aspectFill" />
           <view>
             <view class="me-store-name">{{ data.store.name }}<text v-if="data.store.number" class="store-number">{{ data.store.number }}</text></view>
             <view v-if="data.store.managerName" class="me-muted">店长信息：{{ data.store.managerName }}<text v-if="data.store.managerPhone">/{{ data.store.managerPhone }}</text></view>

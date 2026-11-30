@@ -14,7 +14,7 @@
           <view class="apply-card">
             <view class="panel-heading"><text>选择门店</text><button class="switch-store" :disabled="submitting" @click="openStorePicker">切换<image src="/static/common/icon-switch-arrows.png" mode="aspectFit" /></button></view>
             <view v-if="selectedStore" class="store-body">
-              <image :src="selectedStore.coverUrl || '/static/common/icon-store.png'" mode="aspectFill" />
+              <image v-if="selectedStore.coverUrl" :src="selectedStore.coverUrl" mode="aspectFill" />
               <view>
                 <view class="store-title">{{ selectedStore.name }} <text v-if="selectedStore.number" class="store-no">{{ selectedStore.number }}</text></view>
                 <text class="store-address">{{ selectedStore.address }}</text>
@@ -58,7 +58,7 @@
         </view>
         <scroll-view scroll-y class="store-options">
           <button v-for="store in filteredStores" :key="store.id" class="store-option" @click="selectStore(store.id)">
-            <image :src="store.coverUrl || '/static/common/icon-store.png'" mode="aspectFill" />
+            <image v-if="store.coverUrl" :src="store.coverUrl" mode="aspectFill" />
             <view class="store-option-copy">
               <view class="store-title">{{ store.name }} <text v-if="store.number" class="store-no">{{ store.number }}</text></view>
               <text v-if="store.ownerLabel" class="owner-label">{{ store.ownerLabel }}</text>

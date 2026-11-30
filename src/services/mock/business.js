@@ -691,7 +691,7 @@ function costoreContextFixtures(user) {
     name: "脑商训练营梧桐街店",
     number: "NO.001",
     address,
-    imageUrl: "/static/agency/store-wutong.png",
+    imageUrl: "",
     daysRemaining: 93,
   };
   return [1, 2, 3].map((n) => ({
@@ -943,7 +943,7 @@ function storeRows(seed = 0) {
     number: `NO.00${index}`,
     address: "河南省郑州市管城回族区航海东路与中州大道交叉口西美景龙堂3C-1",
     monthlyFee: 69800,
-    imageUrl: "/static/agency/store-wutong.png",
+    imageUrl: "",
   }));
 }
 function ownerRows(seed = 0) {
@@ -1304,7 +1304,7 @@ function alignStoreLayout(state, context) {
         ? Number(state.store.minimumFeeAmount)
         : 698,
       storefrontUrl:
-        state.store.storefrontUrl || "/static/agency/store-wutong.png",
+        state.store.storefrontUrl || "",
     };
   const legacyApproval =
     state.approvals?.length === 1 &&
@@ -1341,7 +1341,7 @@ function alignStoreLayout(state, context) {
         ? Number(state.store.minimumFeeAmount)
         : 698,
       storefrontUrl:
-        state.store.storefrontUrl || "/static/agency/store-wutong.png",
+        state.store.storefrontUrl || "",
     };
 }
 export const mockClone = clone;

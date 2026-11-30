@@ -21,7 +21,7 @@ function normalizeStore(value) {
   const manager = value.manager && typeof value.manager === 'object'
     ? { id: String(value.manager.id || ''), name: String(value.manager.name || ''), phone: String(value.manager.phone || '') }
     : null
-  return { id: String(value.id), storeNo: String(value.storeNo || value.storeCode || value.regionCode || ''), name: String(value.name || value.storeName || ''), address: String(storeDisplayAddress(value) || value.address || ''), fullAddress: storeDisplayAddress(value), imageUrl: String(storePhotoUrl(value) || value.imageUrl || value.storeImage || value.coverUrl || ''), isHeadquarters: value.isHeadquarters === true || value.id === 'HQ', manager }
+  return { id: String(value.id), storeNo: String(value.storeNo || value.storeCode || value.regionCode || ''), name: String(value.name || value.storeName || ''), address: String(storeDisplayAddress(value) || value.address || ''), fullAddress: storeDisplayAddress(value), imageUrl: String(storePhotoUrl(value) || ''), isHeadquarters: value.isHeadquarters === true || value.id === 'HQ', manager }
 }
 
 function normalizeBinding(value) {

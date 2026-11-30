@@ -44,7 +44,7 @@
             </view>
           </view>
           <view v-if="store" class="shop-card store-card">
-            <image :src="store.coverUrl || '/static/common/icon-store.png'" mode="aspectFill" />
+            <image v-if="store.coverUrl" :src="store.coverUrl" mode="aspectFill" />
             <view class="pick-copy">
               <view class="store-name-row">
                 <text class="store-name">{{ store.name }}</text>

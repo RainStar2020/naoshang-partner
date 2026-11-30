@@ -36,7 +36,7 @@
    <template v-if="view.store">
     <view class="income-heading">{{view.store.title}}</view>
     <view class="income-store">
-     <view class="income-store-photo"><image :src="view.store.imageUrl" mode="aspectFill"/></view>
+     <view v-if="view.store.imageUrl" class="income-store-photo"><image :src="view.store.imageUrl" mode="aspectFill"/></view>
      <view>
       <view class="income-name">{{view.store.name}} <text v-if="view.store.number" class="income-badge">{{view.store.number}}</text></view>
       <text>门店地址：{{view.store.address || '暂未提供'}}</text>
@@ -106,7 +106,7 @@ const view=computed(()=>{
         ...presentation.store,
         managerName:manager.name,
         managerPhone:manager.phone,
-        imageUrl:storePhotoUrl(presentation.store)||presentation.store.imageUrl||'/static/common/icon-store.png',
+        imageUrl:storePhotoUrl(presentation.store),
       }
     }
     return {
@@ -133,7 +133,7 @@ const view=computed(()=>{
       ]:[]),
     ],
     people:[entry?.recommendedBy||entry?.recommended,entry?.purchaser||entry?.buyer].filter(Boolean).map((item,index)=>({title:index?'购买人信息':'推荐人信息',name:item.name||'暂未提供',badge:displayLevel(item.levelLabel||item.roleLabel),avatarUrl:item.avatarUrl||'',lines:[item.phone?`联系方式：${item.phone}`:'联系方式待后台提供',item.address?`门店地址：${item.address}`:''].filter(Boolean)})),
-    store:storeInfo?.name?{title:'服务门店',name:storeInfo.name,number:storeInfo.number||storeInfo.code||'',address:storeDisplayAddress(storeInfo)||storeInfo.address||'',managerName:storeMgr.name,managerPhone:storeMgr.phone,imageUrl:storePhotoUrl(storeInfo)||storeInfo.imageUrl||'/static/common/icon-store.png'}:null,
+    store:storeInfo?.name?{title:'服务门店',name:storeInfo.name,number:storeInfo.number||storeInfo.code||'',address:storeDisplayAddress(storeInfo)||storeInfo.address||'',managerName:storeMgr.name,managerPhone:storeMgr.phone,imageUrl:storePhotoUrl(storeInfo)}:null,
   }
 })
 const candidates=computed(()=>options.value?.fields?.find(field=>field.key==='targetId')?.options||[])

@@ -9,7 +9,7 @@
           <view v-for="item in items" :key="item.id" class="application-card">
             <view class="application-heading"><text>{{ item.title }}</text><text :class="statusClass(item.applicationStatus)">{{ applicationStatus(item.applicationStatus) }}</text></view>
             <view class="application-store">
-              <image :src="item.store?.coverUrl || '/static/agency/store-wutong.png'" mode="aspectFill" />
+              <image v-if="item.store?.coverUrl" :src="item.store.coverUrl" mode="aspectFill" />
               <view>
                 <view class="store-title">{{ item.store?.name }} <text v-if="item.store?.number" class="store-no">{{ item.store.number }}</text></view>
                 <text class="store-address">{{ item.store?.address }}</text>

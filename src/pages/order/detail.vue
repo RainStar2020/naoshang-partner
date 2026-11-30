@@ -35,7 +35,7 @@
             </view>
           </view>
           <view v-if="data.order.store" class="shop-card store-card">
-            <image :src="data.order.store.coverUrl || '/static/common/icon-store.png'" mode="aspectFill" />
+            <image v-if="data.order.store.coverUrl" :src="data.order.store.coverUrl" mode="aspectFill" />
             <view class="pick-copy">
               <view class="store-name-row">
                 <text class="store-name">{{ data.order.store.name }}</text>

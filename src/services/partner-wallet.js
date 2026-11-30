@@ -164,13 +164,7 @@ function store(value) {
     name: String(value.name),
     address: String(storeDisplayAddress(value) || value.address || ""),
     regionCode: String(value.regionCode || ""),
-    imageUrl: String(
-      storePhotoUrl(value) ||
-        value.imageUrl ||
-        value.storeImage ||
-        value.coverUrl ||
-        "",
-    ),
+    imageUrl: String(storePhotoUrl(value) || ""),
     manager:
       value.manager && typeof value.manager === "object"
         ? {
@@ -364,13 +358,7 @@ export async function getPartnerStoreBindingOptions() {
             result.headquarters.description ||
             "当前门店由总部统一服务",
         ),
-        imageUrl: String(
-          storePhotoUrl(result.headquarters) ||
-            result.headquarters.imageUrl ||
-            result.headquarters.storeImage ||
-            result.headquarters.coverUrl ||
-            "",
-        ),
+        imageUrl: String(storePhotoUrl(result.headquarters) || ""),
         storeNo: String(result.headquarters.storeNo || ""),
         address: String(
           storeDisplayAddress(result.headquarters) ||

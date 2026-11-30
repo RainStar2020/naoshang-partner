@@ -3,7 +3,7 @@
     <FeaturePageState :status="status" :error="error" @retry="load" />
     <template v-if="status === 'ready' && data">
       <template v-if="!targetAccountId">
-        <view class="store-panel"><text class="store-heading">我的门店</text><view class="store-card static"><image class="store-cover" :class="{ photo: !!data.imageUrl }" :src="data.imageUrl || fallbackCover" :mode="data.imageUrl ? 'aspectFill' : 'aspectFit'" /><view class="store-copy"><text class="store-name">{{ data.label }}</text><text v-if="data.storeNo" class="store-meta">门店编号：{{ data.storeNo }}</text><text v-if="data.address" class="store-meta">{{ data.address }}</text><text v-if="data.ownerName" class="store-meta">服务负责人：{{ data.ownerName }}</text><text v-if="data.boundAt" class="store-meta">绑定时间：{{ dateLabel(data.boundAt) }}</text></view></view></view>
+        <view class="store-panel"><text class="store-heading">我的门店</text><view class="store-card static"><image v-if="data.imageUrl" class="store-cover photo" :src="data.imageUrl" mode="aspectFill" /><view class="store-copy"><text class="store-name">{{ data.label }}</text><text v-if="data.storeNo" class="store-meta">门店编号：{{ data.storeNo }}</text><text v-if="data.address" class="store-meta">{{ data.address }}</text><text v-if="data.ownerName" class="store-meta">服务负责人：{{ data.ownerName }}</text><text v-if="data.boundAt" class="store-meta">绑定时间：{{ dateLabel(data.boundAt) }}</text></view></view></view>
         <view class="notice">门店由你的上级或总部统一绑定。如需更换门店，请联系上级或总部处理。</view>
       </template>
       <template v-else>
@@ -11,7 +11,7 @@
         <text class="store-heading">选择服务门店</text>
         <input v-model="addressFilter" class="address-filter" placeholder="按门店地址筛选" />
         <EmptyState v-if="!filteredStores.length" :text="data.stores.length ? '未找到匹配地址的门店' : '当前暂无可绑定门店'" />
-        <button v-for="item in filteredStores" :key="item.id" class="store-card" :class="{ selected: selectedStoreId === item.id }" :disabled="!data.canBind" @click="selectedStoreId = item.id"><image class="store-cover" :class="{ photo: !!item.imageUrl }" :src="item.imageUrl || fallbackCover" :mode="item.imageUrl ? 'aspectFill' : 'aspectFit'" /><view class="store-copy"><view class="store-title-row"><text class="store-name">{{ item.name }}</text><text v-if="item.storeNo" class="store-no">{{ item.storeNo }}</text></view><text v-if="managerLabel(item)" class="store-meta">店长信息：{{ managerLabel(item) }}</text><text v-if="item.address" class="store-meta">{{ item.address }}</text></view></button>
+        <button v-for="item in filteredStores" :key="item.id" class="store-card" :class="{ selected: selectedStoreId === item.id }" :disabled="!data.canBind" @click="selectedStoreId = item.id"><image v-if="item.imageUrl" class="store-cover photo" :src="item.imageUrl" mode="aspectFill" /><view class="store-copy"><view class="store-title-row"><text class="store-name">{{ item.name }}</text><text v-if="item.storeNo" class="store-no">{{ item.storeNo }}</text></view><text v-if="managerLabel(item)" class="store-meta">店长信息：{{ managerLabel(item) }}</text><text v-if="item.address" class="store-meta">{{ item.address }}</text></view></button>
         <view v-if="!data.canBind" class="notice">{{ data.reason || (data.operatorBound ? '你无权为该用户绑定门店' : '你本人尚未绑定门店，请先联系上级处理') }}</view>
         <view v-if="data.canBind" class="binding-footer"><button class="submit" :disabled="busy || !selectedStoreId" @click="submit">确认绑定</button></view>
       </template>
@@ -27,7 +27,6 @@ import FeaturePageState from './FeaturePageState.vue'
 import EmptyState from './EmptyState.vue'
 
 const props = defineProps({ pageQuery: { type: Object, default: null } })
-const fallbackCover = '/static/common/icon-store.png'
 const targetAccountId = computed(() => String(props.pageQuery?.targetAccountId || '').trim())
 const selectedStoreId = ref(''), addressFilter = ref(''), busy = ref(false)
 const { data, status, error, load } = useAsyncPage(async () => {
