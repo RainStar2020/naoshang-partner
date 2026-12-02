@@ -17,7 +17,8 @@ async function setup(useMock = true, request = () => { throw new Error('Unexpect
   const root=path.resolve(__dirname,'../src/services').replaceAll('\\','/')
   const material=await load(root+'/materials');await material.evaluate()
   const partner=await load(root+'/partner');await partner.evaluate()
-  return { material:material.namespace, partner:partner.namespace, session }
+  const promo=await load(root+'/promo-material-assets');await promo.evaluate()
+  return { material:material.namespace, partner:partner.namespace, session, promo:promo.namespace }
 }
 test('customer-managed benefits and material templates stay empty in mock mode',async()=>{
   const { material,partner }=await setup()
@@ -36,11 +37,11 @@ test('customer-managed benefits and material templates stay empty in mock mode',
   assert.throws(()=>material.getMaterials('unknown'),/类型/)
 })
 test('published material rich text and operation capabilities are preserved while unsafe media is rejected',async()=>{
-  const {material}=await setup(false,async()=>({id:'m1',title:'客户素材',type:'article',allowedOperations:['copy-link'],mediaUrl:'javascript:bad()',shareUrl:'https://shotr.xtdub.com.cn/#/pages/promo-content/article/index?shareId=ps_valid1',content:{version:1,format:'nodes',nodes:[{name:'p',children:[{type:'text',text:'客户上传文字'}]}]}}))
+  const {material}=await setup(false,async()=>({id:'m1',title:'客户素材',type:'article',allowedOperations:['copy-link'],mediaUrl:'javascript:bad()',shareUrl:'https://nao.mornix.net/#/pages/promo-content/article/index?shareId=ps_valid1',content:{version:1,format:'nodes',nodes:[{name:'p',children:[{type:'text',text:'客户上传文字'}]}]}}))
   const row=await material.getMaterial('m1')
   assert.equal(row.mediaUrl,'');assert.equal(row.content.nodes[0].children[0].text,'客户上传文字')
   assert.equal(row.allowedOperations[0],'copy-link')
-  assert.equal(row.shareUrl,'https://shotr.xtdub.com.cn/#/pages/promo-content/article/index?shareId=ps_valid1')
+  assert.equal(row.shareUrl,'https://nao.mornix.net/#/pages/promo-content/article/index?shareId=ps_valid1')
   assert.equal(row.contentShareId,'ps_valid1')
 })
 test('legacy invite shareUrl is not treated as a content page and string article content still loads',async()=>{
@@ -62,7 +63,32 @@ test('image compose helpers report missing qrRegion, jpeg bases, and official ca
   assert.equal(material.describeComposeBlocker({type:'image',allowedOperations:['upload-qr','render','download'],qrRegion:{x:10,y:10,width:80,height:80},mediaUrl:'https://cdn.example.com/poster.jpg'}),'该海报底图为 JPG，当前服务端暂不支持合图，请使用 PNG 模板')
   const region=material.readQrRegion({qrRegion:{x:10,y:20,width:80,height:90}})
   assert.equal(region.x,10);assert.equal(region.y,20);assert.equal(region.width,80);assert.equal(region.height,90)
+  assert.equal(material.isNormalizedQrRegion({x:10,y:20,width:80,height:90}),false)
+  assert.equal(material.isNormalizedQrRegion({x:0.7,y:0.7,width:0.2,height:0.2}),true)
   assert.ok(material.categoriesForType('image').some(item=>item.id==='img-poster'))
+})
+test('qr overlay maps normalized regions like server compose and ignores pixel-like values',async()=>{
+  const {material}=await setup(false,async()=>({id:'unused',title:'x',type:'image',allowedOperations:['upload-qr']}))
+  const region={x:0.7,y:0.7,width:0.2,height:0.2}
+  const box=material.mapQrRegionToDisplay(region,{width:1000,height:2000})
+  assert.equal(box.left,700)
+  assert.equal(box.top,1400)
+  assert.equal(box.width,200)
+  assert.equal(box.height,200)
+  const fromDetail=material.mapQrRegionToDisplay({qrRegion:region},{width:375,height:667})
+  assert.equal(fromDetail.left,263)
+  assert.equal(fromDetail.top,467)
+  assert.equal(fromDetail.width,75)
+  assert.equal(fromDetail.height,75)
+  assert.equal(material.mapQrRegionToDisplay(region,null),null)
+  assert.equal(material.mapQrRegionToDisplay(region,{width:0,height:100}),null)
+  assert.equal(material.mapQrRegionToDisplay({x:10,y:20,width:80,height:90},{width:1000,height:1000}),null)
+  assert.equal(material.mapQrRegionToDisplay({x:0.9,y:0.9,width:0.2,height:0.2},{width:100,height:100}),null)
+  const apiSize=material.readBaseImageSize({mediaWidth:1080,mediaHeight:1920})
+  assert.equal(apiSize.width,1080);assert.equal(apiSize.height,1920)
+  const templateSize=material.readBaseImageSize({template:{mediaWidth:750,mediaHeight:1334}})
+  assert.equal(templateSize.width,750);assert.equal(templateSize.height,1334)
+  assert.equal(material.readBaseImageSize({}),null)
 })
 test('real API errors and invalid pagination are reported rather than converted to empty success',async()=>{
   const {material}=await setup(false,async()=>{throw new Error('service unavailable')})
@@ -104,7 +130,7 @@ test('QR upload does not send a local file to a guessed endpoint when the API is
 test('partner API asset paths with file extensions and type/text article nodes stay usable',async()=>{
   const {material}=await setup(false,async(url)=>{
     if(url==='/materials') return {items:[{id:'pm_5013',title:'联调测试-宣传海报',type:'image',categoryId:'img-poster',coverUrl:'/assets/ast_c3a53ad118aa.png/file'}],hasMore:false,nextCursor:null}
-    return {id:'pm_5017',title:'联调测试-平台公告',type:'article',allowedOperations:['upload-qr','create-content-share','copy-link'],inviteUrl:'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=ABC',shareUrl:null,mediaUrl:'https://cdn.example.com/art-notice-media.png',content:{version:1,format:'nodes',nodes:[{type:'p',text:'联调测试-平台公告'}]},qrSlotAtEnd:true,h5RouteReady:false}
+    return {id:'pm_5017',title:'联调测试-平台公告',type:'article',allowedOperations:['upload-qr','create-content-share','copy-link'],inviteUrl:'https://nao.mornix.net/#/pages/register/index?inviteCode=ABC',shareUrl:null,mediaUrl:'https://cdn.example.com/art-notice-media.png',content:{version:1,format:'nodes',nodes:[{type:'p',text:'联调测试-平台公告'}]},qrSlotAtEnd:true,h5RouteReady:false}
   })
   const rows=await material.getMaterials('image')
   assert.equal(rows.items[0].coverUrl,'/assets/ast_c3a53ad118aa.png/file')
@@ -114,7 +140,7 @@ test('partner API asset paths with file extensions and type/text article nodes s
   assert.equal(detail.content.nodes[0].name,'p')
   assert.equal(detail.content.nodes[0].children[0].text,'联调测试-平台公告')
   assert.equal(detail.shareUrl,'')
-  assert.equal(detail.inviteUrl,'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=ABC')
+  assert.equal(detail.inviteUrl,'https://nao.mornix.net/#/pages/register/index?inviteCode=ABC')
   assert.equal(detail.h5RouteReady,false)
   assert.ok(material.categoriesForType('image').every(item=>['img-poster','img-qr'].includes(item.id)))
   assert.equal(material.categoriesForType('article').map(item=>item.id).join(','),'art-notice,art-course')
@@ -130,8 +156,8 @@ test('job download urls under /assets/*.png/file are treated as success media, n
 
 
 test('content page urls and invite urls stay separated, including stale pm_247 invite shareUrl',async()=>{
-  const articleUrl='https://shotr.xtdub.com.cn/#/pages/promo-content/article/index?shareId=ps_8f3a2c1e0b764d21'
-  const inviteUrl='https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=8FZZH5'
+  const articleUrl='https://nao.mornix.net/#/pages/promo-content/article/index?shareId=ps_8f3a2c1e0b764d21'
+  const inviteUrl='https://nao.mornix.net/#/pages/register/index?inviteCode=8FZZH5'
   const {material}=await setup(false,async()=>({
     id:'pm_247',title:'真实流程测试-平台公告',type:'article',allowedOperations:['upload-qr','create-content-share','copy-link'],
     inviteUrl,shareUrl:inviteUrl,contentShareId:null,qrSlotAtEnd:true,h5RouteReady:false,
@@ -145,7 +171,7 @@ test('content page urls and invite urls stay separated, including stale pm_247 i
   assert.equal(material.isContentShareUrl(inviteUrl),false)
   assert.equal(material.isContentShareUrl(articleUrl),true)
   assert.equal(material.isContentShareUrl(articleUrl+'&inviteCode=8FZZH5'),false)
-  assert.equal(material.isContentShareUrl('https://shotr.xtdub.com.cn/#/pages/promo-content/article/index?materialId=pm_247'),false)
+  assert.equal(material.isContentShareUrl('https://nao.mornix.net/#/pages/promo-content/article/index?materialId=pm_247'),false)
   assert.equal(material.keepContentShareUrl(articleUrl),articleUrl)
   const ready=await setup(false,async()=>({id:'pm_x',title:'课程介绍',type:'article',allowedOperations:['copy-link'],shareUrl:articleUrl,inviteUrl,contentShareId:'ps_8f3a2c1e0b764d21',qrSlotAtEnd:true}))
   const ok=await ready.material.getMaterial('pm_x')
@@ -156,16 +182,16 @@ test('content page urls and invite urls stay separated, including stale pm_247 i
 })
 
 test('copy-link helpers never copy the invite register url, even when backend still puts it in shareUrl',async()=>{
-  const {material}=await setup(false,async()=>({items:[{id:'pm_251',title:'真实流程测试-平台介绍视频',type:'video',categoryId:'vid-intro',coverUrl:'https://cdn.example.com/cover.png',shareUrl:'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=8FZZH5',inviteUrl:'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=8FZZH5'}],hasMore:false,nextCursor:null}))
+  const {material}=await setup(false,async()=>({items:[{id:'pm_251',title:'真实流程测试-平台介绍视频',type:'video',categoryId:'vid-intro',coverUrl:'https://cdn.example.com/cover.png',shareUrl:'https://nao.mornix.net/#/pages/register/index?inviteCode=8FZZH5',inviteUrl:'https://nao.mornix.net/#/pages/register/index?inviteCode=8FZZH5'}],hasMore:false,nextCursor:null}))
   const rows=await material.getMaterials('video')
   assert.equal(rows.items[0].shareUrl,'')
-  assert.equal(rows.items[0].inviteUrl,'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=8FZZH5')
+  assert.equal(rows.items[0].inviteUrl,'https://nao.mornix.net/#/pages/register/index?inviteCode=8FZZH5')
   assert.equal(material.copyLinkTarget(rows.items[0]),'')
 })
 
 test('content share create and current-share backfill use dedicated endpoints, not renders',async()=>{
   const calls=[]
-  const articleUrl='https://shotr.xtdub.com.cn/#/pages/promo-content/article/index?shareId=ps_share1'
+  const articleUrl='https://nao.mornix.net/#/pages/promo-content/article/index?shareId=ps_share1'
   const {material}=await setup(false,async(url,options)=>{
     calls.push({url,options})
     if(url.includes('/content-shares/current')) return {shareId:'ps_share1',shareUrl:articleUrl,qrImageUrl:'https://naoshang.chen1413.com.cn/media/material-qr/ps_share1.png',type:'article',materialId:'pm_247'}
@@ -186,7 +212,7 @@ test('content share create and current-share backfill use dedicated endpoints, n
 })
 
 test('createContentShare rejects invite-register payload and surfaces H5_ROUTE_NOT_READY',async()=>{
-  const invite='https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=8FZZH5'
+  const invite='https://nao.mornix.net/#/pages/register/index?inviteCode=8FZZH5'
   const bad=await setup(false,async()=>({shareId:'ps_x',shareUrl:invite,type:'article',materialId:'pm_247'}))
   await assert.rejects(bad.material.createContentShare('pm_247',{qrAssetId:'qr1',idempotencyKey:'k1'}),/不是内容页链接/)
   const notReady=await setup(false,async()=>{throw Object.assign(new Error('视频互动 H5 尚未就绪'),{statusCode:409,code:40900,errorCode:'H5_ROUTE_NOT_READY',data:{errorCode:'H5_ROUTE_NOT_READY'}})})
@@ -198,7 +224,7 @@ test('createContentShare rejects invite-register payload and surfaces H5_ROUTE_N
 
 test('public promo share is fetched without token, 404 does not fall back to invite pages, and 401 is marked unready',async()=>{
   const calls=[]
-  const article={shareId:'ps_ok',type:'article',title:'课程介绍',summary:'',coverUrl:'https://naoshang.chen1413.com.cn/media/promo/cover.png',content:{version:1,format:'nodes',nodes:[{name:'p',children:[{type:'text',text:'正文'}]}]},qrSlotAtEnd:true,qrImageUrl:'https://naoshang.chen1413.com.cn/media/material-qr/ps_ok.png',mediaUrl:null,posterUrl:null,inviteUrl:'https://shotr.xtdub.com.cn/#/pages/register/index?inviteCode=SECRET',inviteCode:'SECRET'}
+  const article={shareId:'ps_ok',type:'article',title:'课程介绍',summary:'',coverUrl:'https://naoshang.chen1413.com.cn/media/promo/cover.png',content:{version:1,format:'nodes',nodes:[{name:'p',children:[{type:'text',text:'正文'}]}]},qrSlotAtEnd:true,qrImageUrl:'https://naoshang.chen1413.com.cn/media/material-qr/ps_ok.png',mediaUrl:null,posterUrl:null,inviteUrl:'https://nao.mornix.net/#/pages/register/index?inviteCode=SECRET',inviteCode:'SECRET'}
   const {material}=await setup(false,()=>{throw new Error('authenticated request should not be used')},{},async(url)=>{
     calls.push({url})
     if(url.includes('ps_missing')) throw Object.assign(new Error('NOT_FOUND'),{statusCode:404,code:40400,errorCode:'NOT_FOUND'})
@@ -258,4 +284,31 @@ test('promo content pages stay public, put article QR at the end, and never burn
   assert.match(editor,/复制邀请注册链接/)
   assert.match(editor,/createContentShare/)
   assert.doesNotMatch(editor,/当前还不能生成带二维码的内容访问链接/)
+})
+
+test('public H5 origin for frontend-generated invite links is https://nao.mornix.net',()=>{
+  const config=fs.readFileSync(path.join(__dirname,'../src/config/index.js'),'utf8')
+  assert.match(config,/h5PublicOrigin:\s*"https:\/\/nao\.mornix\.net"/)
+  assert.doesNotMatch(config,/shotr\.xtdub\.com\.cn|shqo\.gcmcx\.cn|http:\/\/nao\.mornix\.net/)
+})
+
+test('promo-material-video is reserved as mp4 30MB and is not promo-material',async()=>{
+  const {promo,session}=await setup()
+  assert.equal(promo.PROMO_MATERIAL_VIDEO_PURPOSE,'promo-material-video')
+  assert.equal(promo.PROMO_MATERIAL_IMAGE_PURPOSE,'promo-material')
+  assert.notEqual(promo.PROMO_MATERIAL_VIDEO_PURPOSE,promo.PROMO_MATERIAL_IMAGE_PURPOSE)
+  assert.equal(promo.PROMO_MATERIAL_VIDEO_MIME,'video/mp4')
+  assert.equal(promo.PROMO_MATERIAL_VIDEO_MAX_BYTES,30*1024*1024)
+  const valid={path:'/tmp/intro.mp4',name:'intro.mp4',size:30*1024*1024,type:'video/mp4'}
+  promo.assertPromoMaterialVideoFile(valid)
+  await assert.rejects(()=>Promise.resolve().then(()=>promo.assertPromoMaterialVideoFile({...valid,type:'video/quicktime',name:'intro.mov',path:'/tmp/intro.mov'})),/30MB 以内的 MP4/)
+  await assert.rejects(()=>Promise.resolve().then(()=>promo.assertPromoMaterialVideoFile({...valid,size:30*1024*1024+1})),/30MB 以内的 MP4/)
+  await assert.rejects(()=>Promise.resolve().then(()=>promo.assertPromoMaterialVideoFile({...valid,size:0})),/30MB 以内的 MP4/)
+  const uploaded=await promo.uploadPromoMaterialVideo(valid)
+  assert.ok(String(uploaded.assetId||'').includes('promo-material-video'))
+  assert.equal(uploaded.url,valid.path)
+  assert.equal(uploaded.previewUrl,valid.path)
+  const guest={token:'demo',user:null}
+  Object.assign(session,{token:guest.token,user:guest.user})
+  await assert.rejects(promo.uploadPromoMaterialVideo(valid),/请先登录/)
 })

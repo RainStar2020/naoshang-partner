@@ -198,6 +198,41 @@ export function readQrRegion(detail) {
   if (w <= 0 || h <= 0) return null
   return { x: Number(x), y: Number(y), width: w, height: h }
 }
+/** 服务端合图契约：qrRegion 为相对底图的归一化坐标 0–1，原点在左上角，无旋转；须落在图内。 */
+export function isNormalizedQrRegion(region) {
+  const parsed = readQrRegion(region?.qrRegion != null ? region : { qrRegion: region })
+  if (!parsed) return false
+  if (parsed.x < 0 || parsed.y < 0) return false
+  if (parsed.x + parsed.width > 1.0001 || parsed.y + parsed.height > 1.0001) return false
+  return true
+}
+/** 底图像素尺寸。合伙详情当前不一定回传 mediaWidth/mediaHeight，有则使用。 */
+export function readBaseImageSize(detail) {
+  const width = Number(detail?.mediaWidth ?? detail?.imageWidth ?? detail?.template?.mediaWidth)
+  const height = Number(detail?.mediaHeight ?? detail?.imageHeight ?? detail?.template?.mediaHeight)
+  if (!(width > 0) || !(height > 0)) return null
+  return { width, height }
+}
+/**
+ * 把归一化 qrRegion 映射到当前预览框，与服务端合图一致：
+ * left = x * displayWidth，top = y * displayHeight，
+ * 边长 = width * displayWidth（用底图宽度换算，避免非方形海报把码拉成长方形）。
+ * 非 0–1 区域（无法确认单位）不映射，避免猜位置。
+ */
+export function mapQrRegionToDisplay(region, displaySize) {
+  const parsed = readQrRegion(region?.qrRegion != null ? region : { qrRegion: region })
+  if (!isNormalizedQrRegion(parsed)) return null
+  const displayWidth = Number(displaySize?.width)
+  const displayHeight = Number(displaySize?.height)
+  if (!(displayWidth > 0) || !(displayHeight > 0)) return null
+  const side = Math.max(1, Math.round(parsed.width * displayWidth))
+  return {
+    left: Math.round(parsed.x * displayWidth),
+    top: Math.round(parsed.y * displayHeight),
+    width: side,
+    height: side,
+  }
+}
 const JPEG_HINT = /(?:image\/jpeg|\.jpe?g(?:$|[?#]))/i
 export function isJpegBaseImage(detail) {
   const hints = [

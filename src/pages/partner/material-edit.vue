@@ -4,7 +4,10 @@
     <view v-else-if="status === 'error'" class="editor-state"><text>{{ error }}</text><button class="secondary" @click="load">重新加载</button></view>
     <template v-else-if="detail">
       <view class="material-heading">{{ detail.title }}</view>
-      <image v-if="detail.type === 'image' && detail.mediaUrl" class="poster-preview" :src="detail.mediaUrl" mode="widthFix" />
+      <view v-if="detail.type === 'image' && posterSrc" class="poster-stage">
+        <image class="poster-preview" :src="posterSrc" mode="widthFix" @load="onPosterLoad" />
+        <image v-if="qrOverlayStyle" class="poster-qr-overlay" :src="qrPreview" mode="scaleToFill" :style="qrOverlayStyle" />
+      </view>
       <view v-if="detail.type === 'video'" class="video-stage"><video v-if="detail.mediaUrl" class="video-preview" :src="detail.mediaUrl" :poster="detail.posterUrl" controls object-fit="cover" /><button v-if="qrPreview || detail.shareUrl" class="qr-float" @click="qrOpen = true"><image src="/static/partner/icon-qrcode.png" mode="aspectFit" /><text>二维码</text></button></view>
       <view v-if="detail.type === 'article'" class="article-sheet">
         <image v-if="detail.mediaUrl" class="article-cover" :src="detail.mediaUrl" mode="aspectFill" />
@@ -32,17 +35,29 @@
   </view>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { getSession } from '../../services/api'
 import { useAuth } from '../../composables/useAuth'
-import { getMaterial, renderMaterial, getMaterialJob, uploadMaterialQr, materialTypes, describeComposeBlocker, describeContentShareBlocker, describeContentShareError, createContentShare, getCurrentContentShare, isNotFoundError, copyLinkTarget, keepInviteUrl } from '../../services/materials'
+import { getMaterial, renderMaterial, getMaterialJob, uploadMaterialQr, materialTypes, describeComposeBlocker, describeContentShareBlocker, describeContentShareError, createContentShare, getCurrentContentShare, isNotFoundError, copyLinkTarget, keepInviteUrl, readQrRegion, readBaseImageSize, mapQrRegionToDisplay } from '../../services/materials'
 import { discardAsset } from '../../services/asset-upload'
 import ManagedRichContent from '../../components/ManagedRichContent.vue'
 useAuth()
 const detail = ref(null), status = ref('loading'), error = ref(''), uploading = ref(false), generating = ref(false), saving = ref(false), creatingShare = ref(false)
 const operationError = ref(''), jobStatus = ref(''), qrAssetId = ref(''), qrPreview = ref(''), qrOpen = ref(false), resultImage = ref('')
+const posterNaturalSize = ref(null), posterDisplaySize = ref(null)
+const instance = getCurrentInstance()
 const busy = computed(() => uploading.value || generating.value || saving.value || creatingShare.value)
+const posterSrc = computed(() => {
+  if (detail.value?.type !== 'image') return ''
+  return resultImage.value || detail.value.mediaUrl || ''
+})
+const qrOverlayStyle = computed(() => {
+  if (detail.value?.type !== 'image' || !qrPreview.value || resultImage.value) return null
+  const box = mapQrRegionToDisplay(readQrRegion(detail.value), posterDisplaySize.value)
+  if (!box) return null
+  return { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }
+})
 const canUpload = computed(() => detail.value?.allowedOperations.includes('upload-qr'))
 const canSavePoster = computed(() => detail.value?.type === 'image' && detail.value?.allowedOperations.includes('render') && detail.value?.allowedOperations.includes('download'))
 const canCreateShare = computed(() => detail.value && detail.value.type !== 'image' && (detail.value.allowedOperations.includes('create-content-share') || canUpload.value))
@@ -74,6 +89,9 @@ async function load() {
     const result = await getMaterial(id)
     if (current !== epoch) return
     detail.value = result; resultImage.value = ''; jobStatus.value = ''; operationError.value = ''; status.value = 'ready'
+    posterNaturalSize.value = readBaseImageSize(result)
+    posterDisplaySize.value = null
+    rememberPosterNaturalSize(result.mediaUrl)
     const typeLabel = materialTypes.find(item => item.id === result.type)?.label || '素材'
     uni.setNavigationBarTitle({ title: `${typeLabel}编辑` })
     if (result.type !== 'image') await backfillContentShare(current)
@@ -90,6 +108,42 @@ async function backfillContentShare(current = epoch) {
     if (current !== epoch) return
     if (!isNotFoundError(reason)) operationError.value = reason.message || '查询内容页分享失败'
   }
+}
+function measurePosterDisplay() {
+  nextTick(() => {
+    const query = uni.createSelectorQuery()
+    if (instance?.proxy) query.in(instance.proxy)
+    query.select('.poster-stage').boundingClientRect(rect => {
+      if (!rect || !(rect.width > 0)) return
+      const natural = posterNaturalSize.value || readBaseImageSize(detail.value)
+      const displayHeight = natural && natural.width > 0 && natural.height > 0
+        ? rect.width * natural.height / natural.width
+        : rect.height
+      if (!(displayHeight > 0)) return
+      posterDisplaySize.value = { width: rect.width, height: displayHeight }
+    }).exec()
+  })
+}
+function onPosterLoad(event) {
+  const width = Number(event?.detail?.width)
+  const height = Number(event?.detail?.height)
+  if (width > 0 && height > 0) posterNaturalSize.value = { width, height }
+  measurePosterDisplay()
+}
+function rememberPosterNaturalSize(src) {
+  const apiSize = readBaseImageSize(detail.value)
+  if (apiSize) posterNaturalSize.value = posterNaturalSize.value || apiSize
+  if (!src) { measurePosterDisplay(); return }
+  uni.getImageInfo({
+    src,
+    success: info => {
+      if (Number(info.width) > 0 && Number(info.height) > 0) {
+        posterNaturalSize.value = { width: Number(info.width), height: Number(info.height) }
+      }
+      measurePosterDisplay()
+    },
+    fail: () => measurePosterDisplay(),
+  })
 }
 async function chooseQr() {
   if (busy.value || !canUpload.value) return
@@ -202,12 +256,20 @@ async function saveImage() {
   } catch(reason) { jobStatus.value = ''; operationError.value = reason.message || '保存失败，请检查相册权限后重试' }
   finally { saving.value = false }
 }
-onShow(() => { active = true; if (jobId && generating.value) poll(); else if (!detail.value) load() })
+onShow(() => { active = true; if (jobId && generating.value) poll(); else if (!detail.value) load(); else measurePosterDisplay() })
 onHide(() => { active = false; clearTimeout(timer) })
-onUnload(() => { active = false; ++epoch; clearTimeout(timer) })
+onUnload(() => {
+  active = false; ++epoch; clearTimeout(timer)
+  // #ifdef H5
+  if (typeof window !== 'undefined') window.removeEventListener('resize', measurePosterDisplay)
+  // #endif
+})
+// #ifdef H5
+if (typeof window !== 'undefined') window.addEventListener('resize', measurePosterDisplay)
+// #endif
 </script>
 <style scoped>
-.material-detail-page{min-height:100vh;max-width:750px;margin:auto;background:#272c47;color:#e4ebfa;padding:24rpx 24rpx calc(190rpx + env(safe-area-inset-bottom))}.editor-state{display:flex;flex-direction:column;gap:24rpx;padding:80rpx 24rpx;color:#a3b1cb;text-align:center}.editor-state button{padding:0 30rpx;margin:auto}.material-heading{font-size:30rpx;line-height:1.7;margin:0 4rpx 24rpx;overflow-wrap:anywhere}.poster-preview{width:100%;display:block;border-radius:20rpx}.video-preview{width:100%;height:900rpx;max-height:65vh;background:#10162b}.material-rich-body,.article-rich{background:#343a5b;border-radius:24rpx;padding:28rpx;min-height:380rpx}.job-status{text-align:center;font-size:24rpx;color:#71d5ff;margin:24rpx 0}.share-hint,.compose-hint,.share-url{display:block;text-align:center;font-size:24rpx;line-height:1.7;color:#a3b1cb;margin:24rpx 0 0;overflow-wrap:anywhere}.share-url{color:#9fd6ff}.qr-empty{color:#5c6788;font-size:24rpx}.compose-hint{color:#ffd39a}.operation-error{display:block;color:#ffa2b6;font-size:24rpx;line-height:1.7;margin:24rpx 0}.editor-footer{position:fixed;bottom:0;left:0;right:0;z-index:10;padding:20rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));background:#272c47;display:flex;gap:20rpx;flex-wrap:wrap;justify-content:center}.editor-footer button{flex:1;min-width:240rpx;max-width:600rpx;font-size:28rpx;margin:0;padding:0 20rpx;line-height:80rpx}.qr-mask{position:fixed;inset:0;z-index:100;background:#000b;display:flex;align-items:center;justify-content:center;padding:60rpx}.qr-dialog{position:relative;width:100%;max-width:560rpx;background:#fff;border-radius:28rpx;padding:48rpx}.qr-image{width:100%;height:420rpx}
+.material-detail-page{min-height:100vh;max-width:750px;margin:auto;background:#272c47;color:#e4ebfa;padding:24rpx 24rpx calc(190rpx + env(safe-area-inset-bottom))}.editor-state{display:flex;flex-direction:column;gap:24rpx;padding:80rpx 24rpx;color:#a3b1cb;text-align:center}.editor-state button{padding:0 30rpx;margin:auto}.material-heading{font-size:30rpx;line-height:1.7;margin:0 4rpx 24rpx;overflow-wrap:anywhere}.poster-stage{position:relative;width:100%;border-radius:20rpx;overflow:hidden}.poster-preview{width:100%;display:block;border-radius:20rpx}.poster-qr-overlay{position:absolute;z-index:1;pointer-events:none;display:block}.video-preview{width:100%;height:900rpx;max-height:65vh;background:#10162b}.material-rich-body,.article-rich{background:#343a5b;border-radius:24rpx;padding:28rpx;min-height:380rpx}.job-status{text-align:center;font-size:24rpx;color:#71d5ff;margin:24rpx 0}.share-hint,.compose-hint,.share-url{display:block;text-align:center;font-size:24rpx;line-height:1.7;color:#a3b1cb;margin:24rpx 0 0;overflow-wrap:anywhere}.share-url{color:#9fd6ff}.qr-empty{color:#5c6788;font-size:24rpx}.compose-hint{color:#ffd39a}.operation-error{display:block;color:#ffa2b6;font-size:24rpx;line-height:1.7;margin:24rpx 0}.editor-footer{position:fixed;bottom:0;left:0;right:0;z-index:10;padding:20rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));background:#272c47;display:flex;gap:20rpx;flex-wrap:wrap;justify-content:center}.editor-footer button{flex:1;min-width:240rpx;max-width:600rpx;font-size:28rpx;margin:0;padding:0 20rpx;line-height:80rpx}.qr-mask{position:fixed;inset:0;z-index:100;background:#000b;display:flex;align-items:center;justify-content:center;padding:60rpx}.qr-dialog{position:relative;width:100%;max-width:560rpx;background:#fff;border-radius:28rpx;padding:48rpx}.qr-image{width:100%;height:420rpx}
 </style>
 
 <style scoped>

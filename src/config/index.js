@@ -20,7 +20,8 @@ export const config = {
   // current: warm me + bootstrap only; workspace tools stay minimal.
   // full: also warm catalog + all module overviews + broader tool reports.
   prefetchMode: "current",
-  // Absolute H5 origin used when generating scannable agency promotion links (e.g. "https://h5.example.com").
-  // Leave empty to use the current browser origin on H5.
-  h5PublicOrigin: "",
+  // Public H5 origin for invite-register and agency-application deep links.
+  // Content page shareUrl still uses the complete URL returned by the API.
+  // Empty would fall back to the current browser origin on H5.
+  h5PublicOrigin: "https://nao.mornix.net",
 };

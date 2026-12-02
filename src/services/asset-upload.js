@@ -2,7 +2,7 @@ import {config} from '../config'
 import {apiUrl} from './asset-url'
 import {request,getSession,logout} from './api'
 
-const PURPOSES = new Set([
+export const ASSET_UPLOAD_PURPOSES = Object.freeze([
   'avatar',
   'member-avatar',
   'feedback',
@@ -11,7 +11,10 @@ const PURPOSES = new Set([
   'consultant-qr',
   'training-file',
   'training-video',
+  'promo-material',
+  'promo-material-video',
 ])
+const PURPOSES = new Set(ASSET_UPLOAD_PURPOSES)
 
 function parseBody(raw) {
   if (raw && typeof raw === 'object') return raw
