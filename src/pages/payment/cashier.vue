@@ -2,6 +2,7 @@
   <view class="shop-page cashier-page">
     <view class="commerce-column">
       <BusinessPageHeader title="收银台" fallback="/pages/selection/index" />
+      <text class="developing-note">功能开发中</text>
       <view class="shop-body">
         <FeaturePageState :status="status" :error="error" @retry="load" />
         <template v-if="order">

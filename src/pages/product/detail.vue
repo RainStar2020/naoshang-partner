@@ -2,6 +2,7 @@
   <view class="shop-page detail-page" @click="priceOpen = false" @keydown.esc="closeLayers">
     <view class="commerce-column">
       <BusinessPageHeader title="商品详情" fallback="/pages/selection/index" />
+      <text class="developing-note">功能开发中</text>
       <FeaturePageState :status="status" :error="error" @retry="load" />
       <template v-if="data">
         <view class="detail-cover">

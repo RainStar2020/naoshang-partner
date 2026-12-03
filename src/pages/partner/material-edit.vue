@@ -17,17 +17,19 @@
         <view v-if="qrPreview && (detail.qrSlotAtEnd || canUpload)" class="article-qr-slot" @click="qrOpen = true"><image class="article-qr-image" :src="qrPreview" mode="aspectFit" /></view>
         <button v-else-if="canUpload" class="article-qr" aria-label="二维码" @click="qrOpen = true"></button>
       </view>
-      <view v-if="shareHint" class="share-hint">{{ shareHint }}</view>
-      <view v-if="contentShareUrl" class="share-url" role="status">内容页链接：{{ contentShareUrl }}</view>
-      <view v-if="inviteLink" class="share-url invite-url" role="status">邀请注册链接：{{ inviteLink }}</view>
-      <view v-if="composeHint" class="compose-hint" role="status">{{ composeHint }}</view>
-      <view v-if="jobStatus" class="job-status" role="status">{{ jobStatus }}</view>
-      <text v-if="operationError" class="operation-error" role="alert">{{ operationError }}</text>
+      <view class="editor-messages">
+        <view v-if="shareHint" class="share-hint">{{ shareHint }}</view>
+        <view v-if="contentShareUrl" class="share-url" role="status">内容页链接：{{ contentShareUrl }}</view>
+        <view v-if="inviteLink" class="share-url invite-url" role="status">邀请注册链接：{{ inviteLink }}</view>
+        <view v-if="composeHint" class="compose-hint" role="status">{{ composeHint }}</view>
+        <view v-if="jobStatus" class="job-status" role="status">{{ jobStatus }}</view>
+        <text v-if="visibleOperationError" class="operation-error" role="alert">{{ visibleOperationError }}</text>
+      </view>
       <view class="editor-footer">
         <button v-if="canUpload" class="secondary" :disabled="busy" @click="chooseQr">{{ uploading ? '上传中…' : (qrAssetId ? '重新上传二维码' : '上传二维码') }}</button>
-        <button v-if="canSavePoster" class="primary" :disabled="busy || !qrAssetId" @click="savePoster">{{ saveButtonLabel }}</button>
-        <button v-if="canCreateShare" class="primary" :disabled="busy || !qrAssetId || !!contentShareBlocker" @click="generateContentShare">{{ creatingShare ? '正在生成内容页…' : '生成内容页分享' }}</button>
-        <button v-if="canCopyContent" class="secondary" :disabled="busy || !contentShareUrl" @click="copyContentLink">复制内容页链接</button>
+        <button v-if="canSavePoster" class="primary" :class="{ 'is-disabled': !qrAssetId }" :disabled="busy || !qrAssetId" @click="savePoster">{{ saveButtonLabel }}</button>
+        <button v-if="canCreateShare" class="primary" :class="{ 'is-disabled': !qrAssetId || !!contentShareBlocker }" :disabled="busy" @click="generateContentShare">{{ creatingShare ? '正在生成内容页…' : '生成内容页分享' }}</button>
+        <button v-if="canCopyContent" class="secondary" :class="{ 'is-disabled': !contentShareUrl }" :disabled="busy || !contentShareUrl" @click="copyContentLink">复制内容页链接</button>
         <button v-if="canCopyInvite" class="secondary" :disabled="busy || !inviteLink" @click="copyInviteLink">复制邀请注册链接</button>
       </view>
     </template>
@@ -58,12 +60,13 @@ const qrOverlayStyle = computed(() => {
   if (!box) return null
   return { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }
 })
-const canUpload = computed(() => detail.value?.allowedOperations.includes('upload-qr'))
-const canSavePoster = computed(() => detail.value?.type === 'image' && detail.value?.allowedOperations.includes('render') && detail.value?.allowedOperations.includes('download'))
-const canCreateShare = computed(() => detail.value && detail.value.type !== 'image' && (detail.value.allowedOperations.includes('create-content-share') || canUpload.value))
+const hasOperation = name => Array.isArray(detail.value?.allowedOperations) && detail.value.allowedOperations.includes(name)
+const canUpload = computed(() => hasOperation('upload-qr'))
+const canSavePoster = computed(() => detail.value?.type === 'image' && hasOperation('render') && hasOperation('download'))
+const canCreateShare = computed(() => detail.value && detail.value.type !== 'image' && (hasOperation('create-content-share') || canUpload.value))
 const contentShareUrl = computed(() => copyLinkTarget(detail.value))
 const inviteLink = computed(() => keepInviteUrl(detail.value?.inviteUrl))
-const canCopyContent = computed(() => !!contentShareUrl.value)
+const canCopyContent = computed(() => !!(detail.value && detail.value.type !== 'image'))
 const canCopyInvite = computed(() => !!inviteLink.value)
 const articleHtml = computed(() => detail.value?.content?.format === 'html' && detail.value?.content?.html ? detail.value.content.html : '')
 const composeHint = computed(() => detail.value?.type === 'image' ? describeComposeBlocker(detail.value) : '')
@@ -75,6 +78,20 @@ const shareHint = computed(() => {
   if (canUpload.value || canCreateShare.value) return '请先上传自己的二维码并生成内容页分享。没有内容页时不能用邀请注册页代替。'
   return ''
 })
+const visibleOperationError = computed(() => {
+  const err = String(operationError.value || '')
+  if (!err) return ''
+  if (err === shareHint.value || err === contentShareBlocker.value) return ''
+  return err
+})
+function setOperationError(message = '') {
+  const text = String(message || '')
+  if (text && (text === (contentShareBlocker.value || '') || text === (shareHint.value || ''))) {
+    operationError.value = ''
+    return
+  }
+  operationError.value = text
+}
 const saveButtonLabel = computed(() => {
   if (saving.value) return '正在保存…'
   if (generating.value) return '正在生成…'
@@ -106,7 +123,8 @@ async function backfillContentShare(current = epoch) {
     if (currentShare.qrImageUrl) qrPreview.value = qrPreview.value || currentShare.qrImageUrl
   } catch (reason) {
     if (current !== epoch) return
-    if (!isNotFoundError(reason)) operationError.value = reason.message || '查询内容页分享失败'
+    if (isNotFoundError(reason) || /尚未生成内容页分享/.test(String(reason?.message || reason?.serverMessage || ''))) return
+    operationError.value = reason.message || '查询内容页分享失败'
   }
 }
 function measurePosterDisplay() {
@@ -204,9 +222,15 @@ async function poll() {
 }
 async function generateContentShare() {
   if (busy.value && !uploading.value) return
-  if (!canCreateShare.value || !qrAssetId.value || !detail.value || detail.value.type === 'image') return
+  if (!detail.value || detail.value.type === 'image') return
+  if (!qrAssetId.value) {
+    setOperationError('请先上传自己的二维码，再生成内容页链接')
+    jobStatus.value = ''
+    return
+  }
   const blocker = describeContentShareBlocker(detail.value)
-  if (blocker) { operationError.value = blocker; return }
+  if (blocker) { setOperationError(blocker); jobStatus.value = ''; return }
+  if (!canCreateShare.value) return
   const current = epoch
   creatingShare.value = true
   operationError.value = ''
@@ -218,7 +242,7 @@ async function generateContentShare() {
     detail.value = { ...detail.value, shareUrl: result.shareUrl, contentShareId: result.shareId, qrImageUrl: result.qrImageUrl || detail.value.qrImageUrl }
     jobStatus.value = '已生成内容页分享'
   } catch (reason) {
-    if (current === epoch) { jobStatus.value = ''; operationError.value = describeContentShareError(reason) }
+    if (current === epoch) { jobStatus.value = ''; setOperationError(describeContentShareError(reason)) }
   } finally {
     if (current === epoch) creatingShare.value = false
   }
@@ -274,11 +298,13 @@ if (typeof window !== 'undefined') window.addEventListener('resize', measurePost
 
 <style scoped>
 .material-heading{display:none}
-.editor-footer button.primary,.editor-footer button.secondary{background:#444a68;color:#eef0fc;border-radius:3em;line-height:2.6;font-size:1em}
+.editor-footer button.primary,.editor-footer button.secondary{background:#444a68;color:#eef0fc;border-radius:3em;line-height:2.6;font-size:1em}.editor-footer button.is-disabled,.editor-footer button[disabled]{opacity:.45}
 .material-detail-page{font-size:clamp(14px,3.7vw,16px)}
-.kind-video{padding:0 0 calc(5.6em + env(safe-area-inset-bottom))}
-.video-stage{position:relative;height:calc(100vh - 44px - 5.6em)}
-.kind-video .video-preview{width:100%;height:100%;max-height:none;background:#10162b}
+.editor-messages{position:relative;z-index:11;padding:0 .6em .35em;background:#272c47}
+.kind-image,.kind-article,.kind-video{padding-bottom:calc(12.5em + env(safe-area-inset-bottom));box-sizing:border-box}
+.kind-video{min-height:calc(100vh - 44px)}
+.video-stage{position:relative;height:auto;min-height:16em;max-height:calc(100vh - 44px - 13.5em - env(safe-area-inset-bottom))}
+.kind-video .video-preview{width:100%;height:55vh;max-height:calc(100vh - 44px - 13.5em - env(safe-area-inset-bottom));background:#10162b}
 .kind-video :deep(.uni-video-video){object-fit:cover !important}
 .qr-float{position:absolute;right:1em;bottom:1.2em;display:flex;flex-direction:column;align-items:center;gap:.15em;width:3.4em;margin:0;padding:.35em 0;border-radius:50%;background:#5d647c;color:#eef3ff;font-size:.75em;line-height:1.2}
 .qr-float image{width:1.6em;height:1.6em}

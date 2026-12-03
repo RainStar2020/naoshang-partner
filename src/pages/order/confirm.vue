@@ -2,6 +2,7 @@
   <view class="shop-page confirm-page">
     <view class="commerce-column">
       <BusinessPageHeader title="确认订单" fallback="/pages/selection/index" />
+      <text class="developing-note">功能开发中</text>
       <view class="shop-body">
         <FeaturePageState :status="status" :error="error" @retry="load" />
         <template v-if="data">

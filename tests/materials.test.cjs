@@ -286,6 +286,77 @@ test('promo content pages stay public, put article QR at the end, and never burn
   assert.doesNotMatch(editor,/当前还不能生成带二维码的内容访问链接/)
 })
 
+test('video and article editor exposes qr upload, distinct copy actions, and unobstructed status hints',()=>{
+  const editor=fs.readFileSync(path.join(__dirname,'../src/pages/partner/material-edit.vue'),'utf8')
+  const template=editor.split('<script')[0]
+  assert.match(template,/canUpload/)
+  assert.match(template,/qrAssetId \? '重新上传二维码' : '上传二维码'/)
+  assert.match(template,/生成内容页分享/)
+  assert.match(template,/复制内容页链接/)
+  assert.match(template,/复制邀请注册链接/)
+  assert.doesNotMatch(template,/>复制链接</)
+  assert.doesNotMatch(template,/<template v-if="detail\.type === 'image'">[\s\S]*canUpload/)
+  assert.match(template,/v-if="jobStatus"/)
+  assert.match(template,/v-if="visibleOperationError"/)
+  assert.match(template,/v-if="shareHint"/)
+  assert.match(template,/editor-messages/)
+  assert.match(template,/article-qr-slot/)
+  assert.match(template,/poster-qr-overlay/)
+  const videoStart=template.indexOf('detail.type === \'video\'')
+  const videoEnd=template.indexOf('detail.type === \'article\'')
+  const videoChunk=videoStart>=0 && videoEnd>videoStart ? template.slice(videoStart,videoEnd) : ''
+  assert.ok(videoChunk)
+  assert.doesNotMatch(videoChunk,/poster-qr-overlay|qrOverlayStyle/)
+  assert.match(editor,/describeContentShareBlocker/)
+  assert.match(editor,/contentShareBlocker/)
+  assert.match(editor,/hasOperation\('upload-qr'\)/)
+  assert.match(editor,/请先上传自己的二维码，再生成内容页链接/)
+  assert.match(editor,/\.is-disabled[^{\n]*\{[^}]*opacity/)
+  assert.match(editor,/detail\.value && detail\.value\.type !== 'image'\) await generateContentShare/)
+  assert.doesNotMatch(editor,/type === 'article'\) await generateContentShare/)
+  assert.match(editor,/isNotFoundError\(reason\) \|\| \/尚未生成内容页分享/)
+})
+
+test('content share generate stays blocked without a material-qr and treats a missing current share as empty',()=>{
+  const editor=fs.readFileSync(path.join(__dirname,'../src/pages/partner/material-edit.vue'),'utf8')
+  const template=editor.split('<script')[0]
+  const generateStart=editor.indexOf('async function generateContentShare()')
+  const generateEnd=editor.indexOf('function copyText(', generateStart)
+  const generate=generateStart>=0 && generateEnd>generateStart ? editor.slice(generateStart,generateEnd) : ''
+  assert.ok(generate)
+  assert.match(generate,/请先上传自己的二维码，再生成内容页链接/)
+  assert.match(generate,/setOperationError\(blocker\)/)
+  assert.doesNotMatch(generate,/operationError\.value = blocker/)
+  assert.doesNotMatch(generate,/h5RouteReady\s*=\s*true/)
+  assert.match(editor,/function setOperationError/)
+  assert.match(editor,/visibleOperationError/)
+  assert.match(template,/v-if="visibleOperationError"/)
+  assert.match(editor,/err === shareHint\.value \|\| err === contentShareBlocker\.value/)
+  const backfillStart=editor.indexOf('async function backfillContentShare')
+  const backfillEnd=editor.indexOf('function measurePosterDisplay', backfillStart)
+  const backfill=backfillStart>=0 && backfillEnd>backfillStart ? editor.slice(backfillStart,backfillEnd) : ''
+  assert.ok(backfill)
+  assert.match(backfill,/尚未生成内容页分享/)
+  assert.match(backfill,/isNotFoundError\(reason\)/)
+  assert.doesNotMatch(backfill,/if \(!isNotFoundError\(reason\)\) operationError/)
+})
+
+
+test('content-share blocker is shown once as a hint and not repeated as an operation error',()=>{
+  const editor=fs.readFileSync(path.join(__dirname,'../src/pages/partner/material-edit.vue'),'utf8')
+  const template=editor.split('<script')[0]
+  assert.match(template,/v-if="shareHint"/)
+  assert.match(template,/v-if="visibleOperationError"/)
+  assert.doesNotMatch(template,/<text v-if="operationError"/)
+  const generateStart=editor.indexOf('async function generateContentShare()')
+  const generateEnd=editor.indexOf('function copyText(', generateStart)
+  const generate=generateStart>=0 && generateEnd>generateStart ? editor.slice(generateStart,generateEnd) : ''
+  assert.match(generate,/setOperationError\(blocker\)/)
+  assert.match(generate,/setOperationError\(describeContentShareError/)
+  assert.doesNotMatch(generate,/operationError\.value = blocker/)
+  assert.match(editor,/text === \(contentShareBlocker\.value \|\| ''\) \|\| text === \(shareHint\.value \|\| ''\)/)
+})
+
 test('public H5 origin for frontend-generated invite links is https://nao.mornix.net',()=>{
   const config=fs.readFileSync(path.join(__dirname,'../src/config/index.js'),'utf8')
   assert.match(config,/h5PublicOrigin:\s*"https:\/\/nao\.mornix\.net"/)
