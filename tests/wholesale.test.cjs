@@ -145,8 +145,99 @@ test('wholesale report params omit month/filter for superior so the query matche
   assert.deepEqual(plain(wholesaleReportParams('quota-batches', { month, filter })), {})
   assert.deepEqual(plain(wholesaleReportParams('quota-transfers', { month, filter })), {})
   assert.deepEqual(plain(wholesaleReportParams('global-awards', { month, filter })), { month })
+  assert.deepEqual(plain(wholesaleReportParams('global-awards', { filter })), {})
+  assert.deepEqual(plain(wholesaleReportParams('global-awards', { pageSize: 36 })), { pageSize: 36 })
   assert.deepEqual(plain(wholesaleReportParams('experience', { month, filter })), { filter })
   assert.deepEqual(plain(wholesaleReportParams('experience', { month, filter, cursor: 'c1' })), { cursor: 'c1', filter })
   assert.deepEqual(plain(wholesaleReportParams('superior', { month, filter, cursor: 'c1' })), { cursor: 'c1' })
   assert.deepEqual(plain(wholesaleReportParams('income', { month, filter, cursor: 'c1' })), { cursor: 'c1' })
+})
+
+test('global award helpers keep all participated months and block unparticipated ones', async () => {
+  const context = vm.createContext({ console })
+  const cache = new Map()
+  async function load(file) {
+    file = file.replaceAll('\\', '/').replace(/\.js$/, '')
+    if (cache.has(file)) return cache.get(file)
+    const mod = new vm.SourceTextModule(fs.readFileSync(file + '.js', 'utf8'), { context, identifier: file })
+    cache.set(file, mod)
+    await mod.link((s, p) => load(path.resolve(path.dirname(p.identifier), s).replaceAll('\\', '/')))
+    return mod
+  }
+  const file = path.resolve(__dirname, '../src/features/business/global-awards.js').replaceAll('\\', '/')
+  const mod = await load(file)
+  if (mod.status !== 'evaluated') await mod.evaluate()
+  const {
+    GLOBAL_AWARDS_HISTORY_PAGE_SIZE,
+    currentLocalAwardMonth,
+    mergeGlobalAwardItems,
+    mergeGlobalAwardReports,
+    selectableAwardMonths,
+    isSelectableAwardMonth,
+    globalAwardSummaryRow,
+  } = mod.namespace
+  assert.equal(GLOBAL_AWARDS_HISTORY_PAGE_SIZE, 36)
+  assert.equal(currentLocalAwardMonth(new Date('2026-12-03T16:00:00+08:00')), '2026-12')
+  const history = {
+    items: [
+      { id: 'oct', month: '2026-10', amount: 100, eligibility: 'ELIGIBLE' },
+      { id: 'sep', month: '2026-09', amount: 80, eligibility: 'ELIGIBLE' },
+      { id: 'dec-accrued', month: '2026-12', amount: 15, eligibility: 'ELIGIBLE', accrued: true },
+    ],
+    currentMonth: { month: '2026-12', amount: 15, weightedAmount: 15 },
+    info: [{ label: '最新月', value: '2026-12' }],
+    summary: { month: '2026-12', total: 15, pool: 1000 },
+    rights: { label: '最新月权益' },
+    eligibilityLabel: '最新月资格',
+    hasMore: false,
+    nextCursor: null,
+  }
+  const historyOnly = mergeGlobalAwardReports(history, null, '2026-12')
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  assert.equal(historyOnly.currentMonth, null)
+  assert.equal(historyOnly.reportMonth, '')
+  assert.equal(historyOnly.rights, null)
+  assert.deepEqual(plain(historyOnly.items.map((item) => item.month)), ['2026-12', '2026-10', '2026-09'])
+  const accrued = historyOnly.items.find((item) => item.month === '2026-12')
+  assert.equal(accrued.amount, 15)
+  assert.equal(accrued.accrued, true)
+  const historyDecember = globalAwardSummaryRow({ report: historyOnly, items: historyOnly.items, selectedMonth: '2026-12' })
+  assert.equal(historyDecember.amount, 15)
+  assert.notEqual(historyOnly.eligibilityLabel, '最新月资格')
+  const emptyNovember = { items: [], rights: { label: '未生效' }, currentMonth: null, hasMore: false, nextCursor: null }
+  const merged = mergeGlobalAwardReports(history, emptyNovember, '2026-11')
+  assert.deepEqual(plain(merged.items.map((item) => item.month)), ['2026-12', '2026-10', '2026-09'])
+  assert.equal(merged.reportMonth, '2026-11')
+  assert.equal(merged.rights.label, '未生效')
+  assert.equal(merged.currentMonth, null)
+  assert.deepEqual(plain(selectableAwardMonths(merged.items, '2026-12')), ['2026-12', '2026-10', '2026-09'])
+  assert.equal(isSelectableAwardMonth('2026-11', merged.items, '2026-12'), false)
+  assert.equal(isSelectableAwardMonth('2026-10', merged.items, '2026-12'), true)
+  assert.equal(isSelectableAwardMonth('2026-12', merged.items, '2026-12'), true)
+  const october = globalAwardSummaryRow({ report: merged, items: merged.items, selectedMonth: '2026-10' })
+  assert.equal(october.amount, 100)
+  const december = globalAwardSummaryRow({ report: merged, items: merged.items, selectedMonth: '2026-12' })
+  assert.equal(december.amount, 15)
+  const kept = mergeGlobalAwardItems(merged.items, emptyNovember.items)
+  assert.equal(kept.length, 3)
+  const settledThenAccrued = mergeGlobalAwardItems(
+    [{ id: 'oct-settled', month: '2026-10', amount: 100, status: 'SETTLED' }],
+    [{ id: 'oct-accrued', month: '2026-10', amount: 1, accrued: true }],
+  )
+  assert.equal(settledThenAccrued.length, 1)
+  assert.equal(settledThenAccrued[0].amount, 100)
+  assert.equal(settledThenAccrued[0].accrued, undefined)
+  const selectedDecember = mergeGlobalAwardReports(historyOnly, {
+    currentMonth: { month: '2026-12', amount: 16, weightedAmount: 8 },
+    rights: { label: '未生效' },
+    items: [{ id: 'dec-accrued', month: '2026-12', amount: 16, accrued: true }],
+    hasMore: false,
+    nextCursor: null,
+  }, '2026-12')
+  assert.equal(selectedDecember.reportMonth, '2026-12')
+  assert.equal(selectedDecember.currentMonth.amount, 16)
+  assert.equal(selectedDecember.rights.label, '未生效')
+  const header = globalAwardSummaryRow({ report: selectedDecember, items: selectedDecember.items, selectedMonth: '2026-12' })
+  assert.equal(header.amount, 16)
+  assert.equal(selectedDecember.items.find((item) => item.month === '2026-10').amount, 100)
 })

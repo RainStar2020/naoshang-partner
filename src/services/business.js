@@ -9,6 +9,7 @@ import { incomePresentation } from './mock/income-detail'
 import { buildRegisterInviteUrl } from './agency-promotion-link'
 import { normalizeAgencyTeamItem, normalizeAgencyStore, fillAgencyTeamMetrics } from '../features/agency/team-display'
 import { normalizeIncomeEntry, presentIncomeEntries } from '../features/business/income-status'
+import { GLOBAL_AWARDS_HISTORY_PAGE_SIZE, mergeGlobalAwardItems } from '../features/business/global-awards'
 const selectionKey=id=>`naoshang-business-context:${id}`
 const promotionCache=new Map()
 const globalAwardsCache=new Map()
@@ -75,15 +76,32 @@ function cacheGlobalAwards(contextId,month,report){
   return eligibility
 }
 async function fetchPartnerGlobalAwards(account,context,params={}){
-  const month=params.month||currentAwardMonth()
+  const month=typeof params.month==='string'?params.month.trim():''
   const cached=globalAwardsCache.get(context.id)
   if(cached&&cached.month===month&&!params.force&&!params.cursor&&!params.offset&&!params.keyword&&!params.filter)return cached
   const resource=findBusinessTool('wholesale','global-awards')
-  const result=config.useMock
+  const requestedSize=Number(params.pageSize)
+  const pageSize=Number.isFinite(requestedSize)&&requestedSize>0?requestedSize:(month?undefined:GLOBAL_AWARDS_HISTORY_PAGE_SIZE)
+  const query=queryData({contextId:context.id,month:month||undefined,cursor:params.cursor||undefined,offset:params.offset,pageSize})
+  const loadPage=async data=>config.useMock
     ?mockBusinessReport(account,context,resource,{month,filter:params.filter||'promotion',keyword:params.keyword||''})
-    :await request('/partner/global-awards',{data:{contextId:context.id,month},cache:false})
+    :await request('/partner/global-awards',{data:data,cache:false})
+  const result=await loadPage(query)
   checkBusinessAccount(account)
-  const normalized=presentAwardCopy(normalizeGlobalAwardsReport(normalizeList(result)))
+  let normalized=presentAwardCopy(normalizeGlobalAwardsReport(normalizeList(result)))
+  if(!month&&!params.cursor&&!params.offset&&normalized.hasMore&&normalized.nextCursor){
+    const items=[...normalized.items]
+    let cursor=normalized.nextCursor
+    let hasMore=true
+    for(let page=0;hasMore&&cursor&&page<5;page+=1){
+      const next=presentAwardCopy(normalizeGlobalAwardsReport(normalizeList(await loadPage(queryData({contextId:context.id,cursor,pageSize:query.pageSize})))))
+      if(!next.items.length)break
+      items.push(...next.items)
+      hasMore=next.hasMore===true
+      cursor=next.nextCursor||null
+    }
+    normalized={...normalized,items:mergeGlobalAwardItems(items),hasMore,nextCursor:hasMore?cursor:null}
+  }
   const eligibility=cacheGlobalAwards(context.id,month,normalized)
   return {month,report:normalized,eligibility}
 }
@@ -805,8 +823,7 @@ export function getBusinessReport(module,id,contextId,params={}){
       return fetchPartnerPromotionTasks(account,context)
     }
     if(resource.id==='global-awards'){
-      const month=params.month||currentAwardMonth()
-      const loaded=await fetchPartnerGlobalAwards(account,context,{...params,month,force:true})
+      const loaded=await fetchPartnerGlobalAwards(account,context,{...params,force:true})
       return loaded.report
     }
     const filter=String(params.filter||'')

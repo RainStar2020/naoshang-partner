@@ -259,3 +259,70 @@ test('remote withdrawal quotes accept points, ISO expiry, and no details array',
   assert.equal(Number.isFinite(quote.expiresAt), true)
   assert.equal(Number.isFinite(quote.serverTime), true)
 })
+
+test('global awards history request omits month and keeps a later empty month from wiping items', async () => {
+  const calls = []
+  const context = { id: 'global-awards-history', module: 'wholesale', accountId: 'A', capabilities: ['wholesale:global-awards'] }
+  const history = {
+    eligibilityLabel: '符合全球奖资格',
+    metrics: [],
+    summary: { total: 100, pool: 1000 },
+    columns: [],
+    items: [{ month: '2026-10', eligibility: 'ELIGIBLE', amount: 100, weightedAmount: 40, performanceAmount: 60, salesAmount: 2, shareBps: 100, people: 3, poolAmount: 1000 }],
+    hasMore: false,
+    nextCursor: null,
+  }
+  const { service } = await setup({ useMock: false, remote: async (url, options) => {
+    if (url === '/me/bootstrap') return { businessContexts: [context] }
+    calls.push({ url, data: options?.data || {} })
+    if (url === '/partner/global-awards') {
+      if (options?.data?.month) return { eligibilityLabel: '未生效', metrics: [], summary: {}, columns: [], items: [], rights: { label: '未生效' }, hasMore: false, nextCursor: null }
+      return history
+    }
+    throw new Error(`Unexpected ${url}`)
+  } })
+  const all = await service.getBusinessReport('wholesale', 'global-awards', context.id)
+  const november = await service.getBusinessReport('wholesale', 'global-awards', context.id, { month: '2026-11' })
+  assert.equal(calls[0].url, '/partner/global-awards')
+  assert.equal(calls[0].data.month, undefined)
+  assert.equal(calls[0].data.pageSize, 36)
+  assert.equal(calls[0].data.contextId, context.id)
+  assert.equal(calls[1].data.month, '2026-11')
+  assert.equal(calls[1].data.pageSize, undefined)
+  assert.equal(all.items.length, 1)
+  assert.equal(all.items[0].month, '2026-10')
+  assert.equal(november.items.length, 0)
+  assert.equal(november.rights.label, '未生效')
+})
+
+test('global awards history follows cursor when the first page is shorter than the 36-period window', async () => {
+  const calls = []
+  const context = { id: 'global-awards-pages', module: 'wholesale', accountId: 'A', capabilities: ['wholesale:global-awards'] }
+  const first = Array.from({ length: 20 }, (_, index) => ({ month: `2025-${String(index + 1).padStart(2, '0')}`, amount: index + 1, eligibility: 'ELIGIBLE' })).filter(item => Number(item.month.slice(5)) <= 12).concat(
+    Array.from({ length: 8 }, (_, index) => ({ month: `2026-${String(index + 1).padStart(2, '0')}`, amount: 20 + index, eligibility: 'ELIGIBLE' }))
+  )
+  const rest = [
+    { month: '2026-09', amount: 90, eligibility: 'ELIGIBLE' },
+    { month: '2026-10', amount: 100, eligibility: 'ELIGIBLE' },
+    { month: '2026-12', amount: 16, eligibility: 'ELIGIBLE', accrued: true },
+  ]
+  const { service } = await setup({ useMock: false, remote: async (url, options) => {
+    if (url === '/me/bootstrap') return { businessContexts: [context] }
+    calls.push({ url, data: options?.data || {} })
+    if (url === '/partner/global-awards') {
+      if (options?.data?.month) throw new Error('history must not send month')
+      if (options?.data?.cursor === 'page-2') return { items: rest, hasMore: false, nextCursor: null }
+      return { items: first, hasMore: true, nextCursor: 'page-2' }
+    }
+    throw new Error(`Unexpected ${url}`)
+  } })
+  const report = await service.getBusinessReport('wholesale', 'global-awards', context.id)
+  assert.equal(calls[0].data.pageSize, 36)
+  assert.equal(calls[0].data.month, undefined)
+  assert.equal(calls[1].data.cursor, 'page-2')
+  assert.equal(calls[1].data.pageSize, 36)
+  assert.equal(calls[1].data.month, undefined)
+  assert.equal(report.items.length, first.length + rest.length)
+  assert.equal(report.items.some(item => item.month === '2026-12' && item.accrued), true)
+  assert.equal(report.hasMore, false)
+})

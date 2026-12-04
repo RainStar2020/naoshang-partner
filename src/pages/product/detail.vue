@@ -2,11 +2,15 @@
   <view class="shop-page detail-page" @click="priceOpen = false" @keydown.esc="closeLayers">
     <view class="commerce-column">
       <BusinessPageHeader title="商品详情" fallback="/pages/selection/index" />
-      <text class="developing-note">功能开发中</text>
       <FeaturePageState :status="status" :error="error" @retry="load" />
       <template v-if="data">
-        <view class="detail-cover">
-          <image class="shop-cover" :src="data.coverUrl" mode="aspectFill" />
+        <view v-if="coverSlides.length" class="detail-cover">
+          <swiper class="shop-cover-swiper" :current="coverIndex" @change="onCoverChange">
+            <swiper-item v-for="(src, index) in coverSlides" :key="`${src}-${index}`">
+              <image class="shop-cover" :src="src" mode="aspectFill" />
+            </swiper-item>
+          </swiper>
+          <text v-if="coverSlides.length > 1" class="cover-index">{{ coverIndex + 1 }}/{{ coverSlides.length }}</text>
           <view v-if="priceOpen && detailTiers.length" class="detail-role-pop" role="tooltip" @click.stop>
             <view v-for="item in detailTiers" :key="item.label" class="detail-role-row" :class="{ current: item.current === true }">
               <text>{{ item.label }}</text>
@@ -32,7 +36,7 @@
     <view v-if="showSpecs && data" class="shop-mask" @click="showSpecs = false">
       <view class="shop-sheet spec-sheet" role="dialog" aria-label="选择规格" @click.stop>
         <view class="spec-head">
-          <image :src="data.coverUrl" mode="aspectFill" />
+          <image :src="coverSlides[0] || data.coverUrl" mode="aspectFill" />
           <view class="spec-head-copy">
             <text class="spec-price">¥{{ plainYuan(sku?.amount) }}</text>
             <text class="spec-selected">已选：{{ selectedLabel || '请选择规格' }}</text>
@@ -68,11 +72,12 @@
   </view>
 </template>
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useAuth } from '../../composables/useAuth'
 import { useAsyncPage } from '../../composables/useAsyncPage'
 import { getProduct } from '../../services/commerce'
+import { productCoverSlides } from '../../features/commerce/product-media'
 import { money } from '../../features/exclusive/format'
 import BusinessPageHeader from '../../components/BusinessPageHeader.vue'
 import FeaturePageState from '../../components/FeaturePageState.vue'
@@ -82,6 +87,7 @@ useAuth()
 let id = ''
 const showSpecs = ref(false)
 const priceOpen = ref(false)
+const coverIndex = ref(0)
 const skuId = ref('')
 const selectedSpecs = ref({})
 const quantity = ref(1)
@@ -94,6 +100,9 @@ const { data, status, error, load } = useAsyncPage(async () => {
   quantity.value = 1
   return product
 }, false)
+const coverSlides = computed(() => productCoverSlides(data.value))
+watch(coverSlides, () => { coverIndex.value = 0 })
+function onCoverChange(event) { coverIndex.value = Number(event.detail?.current) || 0 }
 const groups = computed(() => data.value?.specGroups || [])
 const sku = computed(() => {
   const product = data.value
@@ -150,7 +159,9 @@ onShow(() => {
 .detail-page { background: #272c47; }
 .commerce-column { max-width: 750px; margin: 0 auto; }
 .detail-cover { position: relative; }
-.detail-page .shop-cover { width: 100%; height: 62vw; max-height: 28em; display: block; background: #1c2238; }
+.detail-page .shop-cover-swiper { width: 100%; height: 62vw; max-height: 28em; }
+.detail-page .shop-cover { width: 100%; height: 100%; display: block; background: #1c2238; }
+.cover-index { position: absolute; right: .7em; bottom: .7em; z-index: 1; padding: .08em .55em; border-radius: .3em; background: rgba(12, 18, 40, .55); font-size: .78em; line-height: 1.5; }
 .detail-role-pop { position: absolute; right: .7em; bottom: .7em; width: max-content; min-width: 13em; max-width: calc(100% - 1.4em); padding: .35em; background: #0c2650; border: 1px solid #418cff; border-radius: .35em; z-index: 2; }
 .detail-role-pop::after { content: ''; position: absolute; right: 1.4em; bottom: -.36em; width: .6em; height: .6em; background: #0c2650; border-right: 1px solid #418cff; border-bottom: 1px solid #418cff; transform: rotate(45deg); }
 .detail-role-row { display: flex; align-items: center; justify-content: space-between; gap: .8em; padding: .48em .4em; color: rgba(255, 255, 255, .78); line-height: 1.35; white-space: nowrap; overflow-x: auto; }

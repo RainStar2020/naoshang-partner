@@ -513,9 +513,9 @@
         <template v-else-if="toolId === 'global-awards'">
           <view class="wh-global-summary"
             ><picker
-              mode="date"
-              fields="month"
-              :value="month"
+              mode="selector"
+              :range="globalAwardMonthLabels"
+              :value="globalAwardMonthIndex"
               @change="changeMonth"
               ><view class="wh-center"
                 >{{ monthTitle(month) }}
@@ -640,6 +640,15 @@
   import { businessDateLabel as date } from "../features/business/format";
   import { sortByRecent, sortByRecentMonth } from "../features/business/chronology";
   import {
+    GLOBAL_AWARDS_HISTORY_PAGE_SIZE,
+    currentLocalAwardMonth,
+    globalAwardSummaryRow,
+    isSelectableAwardMonth,
+    mergeGlobalAwardItems,
+    mergeGlobalAwardReports,
+    selectableAwardMonths,
+  } from "../features/business/global-awards";
+  import {
     formatMetricCountOrNull,
     formatSignedMetricMoney,
     pickMetricNumber,
@@ -680,7 +689,7 @@
       promotion: "升级批发商",
       share: "分享码",
     },
-    month = ref(new Date().toISOString().slice(0, 7));
+    month = ref(currentLocalAwardMonth());
   let cursor = null,
     epoch = 0;
   const {
@@ -694,17 +703,11 @@
       "wholesale",
       props.pageQuery?.contextId,
     );
+    const previousItems =
+      context.value?.id === ctx.id ? items.value : [];
     context.value = ctx;
     const [nextReport, nextQuotaPurchaseOptions] = await Promise.all([
-      getBusinessReport(
-        "wholesale",
-        props.toolId,
-        ctx.id,
-        wholesaleReportParams(props.toolId, {
-          month: month.value,
-          filter: filter.value,
-        }),
-      ),
+      loadToolReport(ctx, previousItems),
       getBusinessOperationOptions("quota-purchase", ctx.id, "", {}).catch(
         () => null,
       ),
@@ -733,6 +736,12 @@
         : sortByRecent(value.items, ["createdAt", "occurredAt", "updatedAt", "at", "time", "grantedAt"]);
       cursor = value.nextCursor;
       hasMore.value = value.hasMore;
+      if (
+        props.toolId === "global-awards" &&
+        value.reportMonth !== month.value
+      ) {
+        void refreshGlobalAwardSummary(month.value);
+      }
     }
   });
   const shareScanPayload = computed(
@@ -752,12 +761,13 @@
       ["amount", "weightedAmount", "performanceAmount", "vipSold", "salesAmount", "shareBps", "people", "poolAmount"].some(
         (key) => row[key] != null && row[key] !== "",
       );
-    const globalAwardRow = computed(() => {
-      const current = report.value?.currentMonth;
-      if (hasGlobalAwardMetrics(current)) return current;
-      const rows = report.value?.items || [];
-      return rows.find((item) => item.month === month.value) || rows[rows.length - 1] || {};
-    });
+    const globalAwardRow = computed(() =>
+      globalAwardSummaryRow({
+        report: report.value,
+        items: items.value,
+        selectedMonth: month.value,
+      }),
+    );
   const globalAwardItems = computed(() => sortByRecentMonth(items.value));
   const globalAwardEligibility = computed(() => {
     const value = String(globalAwardRow.value?.eligibility || "").trim();
@@ -766,23 +776,42 @@
     if (/^[A-Z0-9_]+$/.test(value)) return report.value?.eligibilityLabel || "";
     return report.value?.eligibilityLabel || value;
   });
-  const globalAwardRightsLabel = computed(() =>
-    String(report.value?.rights?.label || "").trim() || globalAwardEligibility.value,
+  const selectedAwardReport = computed(
+    () => report.value?.reportMonth === month.value,
   );
+  const globalAwardRightsLabel = computed(() => {
+    if (selectedAwardReport.value) {
+      return (
+        String(report.value?.rights?.label || "").trim() ||
+        globalAwardEligibility.value
+      );
+    }
+    return globalAwardEligibility.value;
+  });
   const globalAwardRightsText = computed(() => {
-    const text = String(report.value?.rights?.text || "").trim();
-    if (text) return text;
-    if (report.value?.rights) return "";
-    return String(report.value?.eligibilityNote || "").trim();
+    if (selectedAwardReport.value) {
+      const text = String(report.value?.rights?.text || "").trim();
+      if (text) return text;
+      if (report.value?.rights) return "";
+      return String(report.value?.eligibilityNote || "").trim();
+    }
+    return "";
   });
   const globalAwardRightsExtra = computed(() => {
-    if (report.value?.rights) return "";
-    return String(report.value?.dividendRights?.label || "").trim();
+    if (selectedAwardReport.value) {
+      if (report.value?.rights) return "";
+      return String(report.value?.dividendRights?.label || "").trim();
+    }
+    return "";
   });
+  function settledMetric(value, fallback = 0) {
+    if (value != null && value !== "") return value;
+    return status.value === "ready" ? fallback : null;
+  }
   const globalAwardTotals = computed(() => [
-    { label: "总分红", value: globalAwardRow.value?.amount, kind: "money" },
-    { label: "加权分红", value: globalAwardRow.value?.weightedAmount, kind: "money" },
-    { label: "业绩分红", value: globalAwardRow.value?.performanceAmount, kind: "money" },
+    { label: "总分红", value: settledMetric(globalAwardRow.value?.amount), kind: "money" },
+    { label: "加权分红", value: settledMetric(globalAwardRow.value?.weightedAmount), kind: "money" },
+    { label: "业绩分红", value: settledMetric(globalAwardRow.value?.performanceAmount), kind: "money" },
   ]);
   function globalAwardCount(...keys) {
     const current = globalAwardRow.value || {};
@@ -798,9 +827,9 @@
   }
   const globalAwardMonthMetrics = computed(() => [
      { label: "本月VIP卖出", value: globalAwardCount("vipSold", "salesAmount") },
-    { label: "个人业绩占比", value: globalAwardRow.value?.shareBps, kind: "percent" },
-    { label: "参与人数", value: globalAwardRow.value?.people },
-    { label: "奖池金额", value: globalAwardRow.value?.poolAmount, kind: "money" },
+    { label: "个人业绩占比", value: settledMetric(globalAwardRow.value?.shareBps), kind: "percent" },
+    { label: "参与人数", value: settledMetric(globalAwardRow.value?.people) },
+    { label: "奖池金额", value: settledMetric(globalAwardRow.value?.poolAmount), kind: "money" },
   ]);
   function summaryCount(primary, fallback, suffix = "") {
     return formatMetricCountOrNull(pickMetricNumber(primary, fallback), {
@@ -835,6 +864,71 @@
   function monthTitle(value) {
     const index = Number(String(value || "").slice(5, 7));
     return `${monthNames[index] || value}月总批补贴`;
+  }
+  const globalAwardMonthOptions = computed(() =>
+    selectableAwardMonths(items.value, currentLocalAwardMonth()),
+  );
+  const globalAwardMonthLabels = computed(() =>
+    globalAwardMonthOptions.value.map((value) => monthTitle(value)),
+  );
+  const globalAwardMonthIndex = computed(() => {
+    const index = globalAwardMonthOptions.value.indexOf(month.value);
+    return index >= 0 ? index : 0;
+  });
+  function loadToolReport(ctx, previousItems = []) {
+    if (props.toolId !== "global-awards") {
+      return getBusinessReport(
+        "wholesale",
+        props.toolId,
+        ctx.id,
+        wholesaleReportParams(props.toolId, {
+          month: month.value,
+          filter: filter.value,
+        }),
+      );
+    }
+    return getBusinessReport(
+      "wholesale",
+      "global-awards",
+      ctx.id,
+      wholesaleReportParams("global-awards", {
+        pageSize: GLOBAL_AWARDS_HISTORY_PAGE_SIZE,
+      }),
+    ).then((history) => {
+      const merged = mergeGlobalAwardReports(history, null, month.value);
+      return {
+        ...merged,
+        items: mergeGlobalAwardItems(previousItems, merged.items),
+      };
+    });
+  }
+  let summaryEpoch = 0;
+  async function refreshGlobalAwardSummary(forMonth) {
+    const selected = forMonth || month.value;
+    if (
+      props.toolId !== "global-awards" ||
+      !context.value?.id ||
+      !isSelectableAwardMonth(selected, items.value, currentLocalAwardMonth())
+    ) {
+      return;
+    }
+    const current = ++summaryEpoch;
+    try {
+      const monthReport = await getBusinessReport(
+        "wholesale",
+        "global-awards",
+        context.value.id,
+        wholesaleReportParams("global-awards", { month: selected }),
+      );
+      if (current !== summaryEpoch || !report.value) return;
+      report.value = mergeGlobalAwardReports(
+        { ...report.value, items: items.value },
+        monthReport,
+        selected,
+      );
+    } catch {
+      // Empty or failed month summaries must not keep the page loading.
+    }
   }
   function batchStats(item) {
     return [
@@ -1048,6 +1142,22 @@
     }
   }
   function changeMonth(e) {
+    if (props.toolId === "global-awards") {
+      const next = globalAwardMonthOptions.value[Number(e.detail.value)];
+      if (!next || next === month.value) return;
+      if (
+        !isSelectableAwardMonth(
+          next,
+          items.value,
+          currentLocalAwardMonth(),
+        )
+      ) {
+        return;
+      }
+      month.value = next;
+      void refreshGlobalAwardSummary(next);
+      return;
+    }
     month.value = e.detail.value;
     load();
   }
@@ -1120,8 +1230,12 @@
         context.value.id,
         wholesaleReportParams(props.toolId, {
           cursor,
-          month: month.value,
+          month: props.toolId === "global-awards" ? undefined : month.value,
           filter: filter.value,
+          pageSize:
+            props.toolId === "global-awards"
+              ? GLOBAL_AWARDS_HISTORY_PAGE_SIZE
+              : undefined,
         }),
       );
       if (current === epoch) {

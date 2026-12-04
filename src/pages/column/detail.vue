@@ -2,13 +2,16 @@
   <view class="shop-page column-page" @click="priceOpen = false">
     <view class="commerce-column">
       <BusinessPageHeader title="专栏详情" fallback="/pages/selection/index" />
-      <text class="developing-note">功能开发中</text>
       <FeaturePageState :status="status" :error="error" @retry="load" />
       <template v-if="data">
-        <view class="column-cover">
-          <image class="shop-cover" :src="data.product.coverUrl" mode="aspectFill" />
+        <view v-if="coverSlides.length" class="column-cover">
+          <swiper class="shop-cover-swiper" :current="coverIndex" @change="onCoverChange">
+            <swiper-item v-for="(src, index) in coverSlides" :key="`${src}-${index}`">
+              <image class="shop-cover" :src="src" mode="aspectFill" />
+            </swiper-item>
+          </swiper>
           <text v-if="data.coverBadge" class="cover-badge">{{ data.coverBadge }}</text>
-          <text v-if="data.coverCount" class="cover-index">{{ data.coverIndex }}/{{ data.coverCount }}</text>
+          <text v-if="coverSlides.length > 1" class="cover-index">{{ coverIndex + 1 }}/{{ coverSlides.length }}</text>
           <view v-if="priceOpen && detailTiers.length" class="detail-role-pop" role="tooltip" @click.stop>
             <view v-for="item in detailTiers" :key="item.label" class="detail-role-row" :class="{ current: item.current === true }">
               <text>{{ item.label }}</text>
@@ -57,11 +60,12 @@
   </view>
 </template>
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useAuth } from '../../composables/useAuth'
 import { useAsyncPage } from '../../composables/useAsyncPage'
 import { getColumn, activateColumn, commerceRequestKey } from '../../services/commerce'
+import { productCoverSlides } from '../../features/commerce/product-media'
 import { money } from '../../features/exclusive/format'
 import BusinessPageHeader from '../../components/BusinessPageHeader.vue'
 import FeaturePageState from '../../components/FeaturePageState.vue'
@@ -69,8 +73,11 @@ import ManagedRichContent from '../../components/ManagedRichContent.vue'
 import ShopPrices from '../../components/ShopPrices.vue'
 useAuth()
 let id = '', codeKey = '', lastCode = ''
-const tab = ref('detail'), actionError = ref(''), priceOpen = ref(false), activateOpen = ref(false), activateCode = ref(''), saving = ref(false)
+const tab = ref('detail'), actionError = ref(''), priceOpen = ref(false), activateOpen = ref(false), activateCode = ref(''), saving = ref(false), coverIndex = ref(0)
 const { data, status, error, load } = useAsyncPage(() => getColumn(id), false)
+const coverSlides = computed(() => productCoverSlides(data.value?.product))
+watch(coverSlides, () => { coverIndex.value = 0 })
+function onCoverChange(event) { coverIndex.value = Number(event.detail?.current) || 0 }
 const plainYuan = value => money(value).replace(/\.00$/, '')
 const detailTiers = computed(() => {
   const product = data.value?.product
@@ -110,8 +117,9 @@ onShow(load)
 .column-page { background: #272c47; }
 .commerce-column { max-width: 750px; margin: 0 auto; }
 .column-cover { position: relative; }
-.column-page .shop-cover { width: 100%; height: 62vw; max-height: 28em; display: block; background: #1c2238; }
-.cover-badge, .cover-index { position: absolute; bottom: .7em; padding: .08em .55em; border-radius: .3em; background: rgba(12, 18, 40, .55); font-size: .78em; line-height: 1.5; }
+.column-page .shop-cover-swiper { width: 100%; height: 62vw; max-height: 28em; }
+.column-page .shop-cover { width: 100%; height: 100%; display: block; background: #1c2238; }
+.cover-badge, .cover-index { position: absolute; z-index: 1; bottom: .7em; padding: .08em .55em; border-radius: .3em; background: rgba(12, 18, 40, .55); font-size: .78em; line-height: 1.5; }
 .cover-badge { left: .7em; }
 .cover-index { right: .7em; }
 .detail-role-pop { position: absolute; right: .7em; bottom: .7em; width: max-content; min-width: 13em; max-width: calc(100% - 1.4em); padding: .35em; background: #0c2650; border: 1px solid #418cff; border-radius: .35em; z-index: 2; }
